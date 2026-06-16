@@ -5,6 +5,7 @@ import com.example.documentsummary.config.KafkaConfig;
 import com.example.documentsummary.config.OutboxProperties;
 import com.example.documentsummary.config.StorageProperties;
 import com.example.documentsummary.config.ProcessingLimitProperties;
+import com.example.documentsummary.config.MinimumContentProperties;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
@@ -17,7 +18,8 @@ import org.springframework.scheduling.annotation.EnableScheduling;
         KafkaConfig.class,
         OutboxProperties.class,
         StorageProperties.class,
-        ProcessingLimitProperties.class
+        ProcessingLimitProperties.class,
+        MinimumContentProperties.class
 })
 public class DocumentSummaryApplication {
     public static void main(String[] args) {
