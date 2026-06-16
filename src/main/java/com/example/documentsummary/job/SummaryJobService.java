@@ -7,7 +7,6 @@ import com.example.documentsummary.job.command.ScheduleRetryCommand;
 import com.example.documentsummary.job.result.ClaimJobResult;
 import com.example.documentsummary.job.view.CreatedSummaryJob;
 import com.example.documentsummary.job.view.JobStatusView;
-import com.example.documentsummary.job.view.ProcessingJobSnapshot;
 import com.example.documentsummary.text.model.ContentMetrics;
 
 import java.util.UUID;

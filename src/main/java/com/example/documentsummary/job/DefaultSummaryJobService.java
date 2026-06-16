@@ -1,7 +1,5 @@
 package com.example.documentsummary.job;
 
-import com.example.documentsummary.ai.model.AiProvider;
-import com.example.documentsummary.ai.model.AiSummaryMode;
 import com.example.documentsummary.config.MaintenanceProperties;
 import com.example.documentsummary.common.SafeErrorMessageResolver;
 import com.example.documentsummary.job.command.CompleteSummaryCommand;

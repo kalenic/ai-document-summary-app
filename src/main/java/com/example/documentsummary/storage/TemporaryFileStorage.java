@@ -2,7 +2,6 @@ package com.example.documentsummary.storage;
 
 import org.springframework.web.multipart.MultipartFile;
 
-import java.nio.file.Path;
 import java.util.UUID;
 
 public interface TemporaryFileStorage {

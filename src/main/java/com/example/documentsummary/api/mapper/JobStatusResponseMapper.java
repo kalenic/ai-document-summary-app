@@ -2,16 +2,11 @@ package com.example.documentsummary.api.mapper;
 
 import com.example.documentsummary.api.dto.JobErrorResponse;
 import com.example.documentsummary.api.dto.JobStatusResponse;
-import com.example.documentsummary.ai.model.AiProvider;
-import com.example.documentsummary.ai.model.AiSummaryMode;
-import com.example.documentsummary.job.model.AiSelectionType;
 import com.example.documentsummary.job.model.SummaryJobStatus;
 import com.example.documentsummary.job.model.SummaryResultType;
 import com.example.documentsummary.job.model.SummaryJobErrorCode;
 import com.example.documentsummary.job.view.JobStatusView;
 import org.springframework.stereotype.Component;
-
-import java.util.Objects;
 
 @Component
 public class JobStatusResponseMapper {

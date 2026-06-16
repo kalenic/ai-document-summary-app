@@ -20,6 +20,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 
 @Component
@@ -73,6 +74,9 @@ public class OutboxKafkaPublisher {
     }
 
     private void publishSingleEvent(OutboxEventToPublish event, String publisherOwner) {
+        UUID eventId = Objects.requireNonNull(event.id(), "eventId must not be null");
+        String nonNullPublisherOwner = Objects.requireNonNull(publisherOwner, "publisherOwner must not be null");
+
         try {
             UUID jobId = extractJobId(event.payloadJson());
             String topic = kafkaConfig.topics().documentSummaryJobs();
@@ -81,7 +85,7 @@ public class OutboxKafkaPublisher {
             ProducerRecord<String, String> record = new ProducerRecord<>(topic, jobId.toString(), payload);
             record.headers().add(new RecordHeader(
                     "eventId",
-                    event.id().toString().getBytes(StandardCharsets.UTF_8)
+                    eventId.toString().getBytes(StandardCharsets.UTF_8)
             ));
             record.headers().add(new RecordHeader(
                     "eventType",
@@ -90,10 +94,10 @@ public class OutboxKafkaPublisher {
 
             kafkaTemplate.send(record).get();
 
-            outboxEventService.markPublished(event.id(), publisherOwner);
+            outboxEventService.markPublished(eventId, nonNullPublisherOwner);
         } catch (Exception ex) {
-            log.warn("Failed to publish outbox event {}", event.id(), ex);
-            handlePublishFailure(event.id(), publisherOwner, ex);
+            log.warn("Failed to publish outbox event {}", eventId, ex);
+            handlePublishFailure(eventId, nonNullPublisherOwner, ex);
         }
     }
 
@@ -103,21 +107,24 @@ public class OutboxKafkaPublisher {
     }
 
     private void handlePublishFailure(UUID eventId, String publisherOwner, Exception ex) {
+        UUID nonNullEventId = Objects.requireNonNull(eventId, "eventId must not be null");
+        String nonNullPublisherOwner = Objects.requireNonNull(publisherOwner, "publisherOwner must not be null");
+
         String safeError = truncate(ex.getMessage() != null ? ex.getMessage() : "Kafka publish failed", 1000);
 
-        var event = outboxEventRepository.findById(eventId).orElse(null);
+        var event = outboxEventRepository.findById(nonNullEventId).orElse(null);
         if (event == null) {
             return;
         }
 
         if (event.getPublishAttemptCount() >= event.getMaxPublishAttempts()) {
-            outboxEventService.markPublishFailed(eventId, publisherOwner, safeError);
+            outboxEventService.markPublishFailed(nonNullEventId, nonNullPublisherOwner, safeError);
             return;
         }
 
         Duration backoff = Duration.ofSeconds(Math.min(30, event.getPublishAttemptCount() * 5L));
         Instant nextAttemptAt = clock.instant().plus(backoff);
-        outboxEventService.markPendingForRetry(eventId, publisherOwner, nextAttemptAt, safeError);
+        outboxEventService.markPendingForRetry(nonNullEventId, nonNullPublisherOwner, nextAttemptAt, safeError);
     }
 
     private static String truncate(String value, int maxLength) {

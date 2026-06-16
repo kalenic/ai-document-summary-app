@@ -103,7 +103,7 @@ class SummaryJobServiceIntegrationTest extends PostgresIntegrationTest {
         assertThat(status.resultType()).isEqualTo(SummaryResultType.SUMMARY_CREATED);
         assertThat(status.summary()).isEqualTo("final summary");
 
-        var storedJob = summaryJobRepository.findById(jobId).orElseThrow();
+        var storedJob = requireStoredJob(jobId);
         assertThat(storedJob.getExtractedCharacterCount()).isEqualTo(100);
         assertThat(storedJob.getExtractedWordCount()).isEqualTo(20);
         assertThat(storedJob.getEstimatedInputTokens()).isEqualTo(25);
@@ -134,7 +134,7 @@ class SummaryJobServiceIntegrationTest extends PostgresIntegrationTest {
         summaryJobService.tryClaimForProcessing(jobId, "worker-1");
         summaryJobService.markCompletedWithNoExtractableText(jobId, metrics);
 
-        var storedJob = summaryJobRepository.findById(jobId).orElseThrow();
+        var storedJob = requireStoredJob(jobId);
         assertThat(storedJob.getExtractedCharacterCount()).isEqualTo(100);
         assertThat(storedJob.getExtractedWordCount()).isEqualTo(20);
         assertThat(storedJob.getEstimatedInputTokens()).isEqualTo(25);
@@ -159,7 +159,7 @@ class SummaryJobServiceIntegrationTest extends PostgresIntegrationTest {
                 null
         ));
 
-        var storedJob = summaryJobRepository.findById(jobId).orElseThrow();
+        var storedJob = requireStoredJob(jobId);
         assertThat(storedJob.getExtractedCharacterCount()).isEqualTo(100);
         assertThat(storedJob.getExtractedWordCount()).isEqualTo(20);
         assertThat(storedJob.getEstimatedInputTokens()).isEqualTo(25);
@@ -184,7 +184,7 @@ class SummaryJobServiceIntegrationTest extends PostgresIntegrationTest {
                 null
         ));
 
-        var storedJob = summaryJobRepository.findById(jobId).orElseThrow();
+        var storedJob = requireStoredJob(jobId);
         assertThat(storedJob.getChunkCount()).isEqualTo(3);
         assertThat(storedJob.getAiCallCount()).isEqualTo(4);
     }
@@ -260,5 +260,10 @@ class SummaryJobServiceIntegrationTest extends PostgresIntegrationTest {
                 null,
                 null
         );
+    }
+
+    private SummaryJob requireStoredJob(UUID jobId) {
+        UUID nonNullJobId = Objects.requireNonNull(jobId, "jobId must not be null");
+        return summaryJobRepository.findById(nonNullJobId).orElseThrow();
     }
 }

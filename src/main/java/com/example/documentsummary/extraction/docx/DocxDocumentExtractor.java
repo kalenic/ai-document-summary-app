@@ -2,7 +2,6 @@ package com.example.documentsummary.extraction.docx;
 
 import com.example.documentsummary.extraction.SpecificDocumentExtractor;
 import com.example.documentsummary.extraction.exception.CorruptedDocumentException;
-import com.example.documentsummary.extraction.exception.DocumentExtractionException;
 import com.example.documentsummary.extraction.model.DocumentExtractionContext;
 import com.example.documentsummary.extraction.model.DocumentExtractionMetadata;
 import com.example.documentsummary.extraction.model.DocumentType;

@@ -1,6 +1,5 @@
 package com.example.documentsummary.processing;
 
-import com.example.documentsummary.ai.model.AiSummaryMode;
 import com.example.documentsummary.chunking.DocumentChunker;
 import com.example.documentsummary.chunking.exception.DocumentTooLargeForChunkingException;
 import com.example.documentsummary.chunking.model.ChunkingPlan;

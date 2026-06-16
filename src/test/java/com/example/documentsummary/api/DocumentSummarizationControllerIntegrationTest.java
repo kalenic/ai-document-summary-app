@@ -74,7 +74,8 @@ class DocumentSummarizationControllerIntegrationTest extends PostgresIntegration
 
         String body = result.getResponse().getContentAsString();
         String jobIdString = body.replaceAll("(?s).*\"jobId\"\\s*:\\s*\"([^\"]+)\".*", "$1");
-        UUID jobId = UUID.fromString(Objects.requireNonNull(jobIdString, "jobId must not be null"));
+        String nonNullJobIdString = Objects.requireNonNull(jobIdString, "jobIdString must not be null");
+        UUID jobId = Objects.requireNonNull(UUID.fromString(nonNullJobIdString), "jobId must not be null");
 
         var job = summaryJobRepository.findById(jobId).orElseThrow();
         assertThat(job.getStatus()).isEqualTo(SummaryJobStatus.PENDING);
