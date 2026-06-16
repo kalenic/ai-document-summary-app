@@ -17,6 +17,7 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.nio.file.Path;
+import java.util.Objects;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -72,9 +73,10 @@ class DocumentSummarizationControllerIntegrationTest extends PostgresIntegration
                 .andReturn();
 
         String body = result.getResponse().getContentAsString();
-        String jobId = body.replaceAll("(?s).*\"jobId\"\\s*:\\s*\"([^\"]+)\".*", "$1");
+        String jobIdString = body.replaceAll("(?s).*\"jobId\"\\s*:\\s*\"([^\"]+)\".*", "$1");
+        UUID jobId = UUID.fromString(Objects.requireNonNull(jobIdString, "jobId must not be null"));
 
-        var job = summaryJobRepository.findById(UUID.fromString(jobId)).orElseThrow();
+        var job = summaryJobRepository.findById(jobId).orElseThrow();
         assertThat(job.getStatus()).isEqualTo(SummaryJobStatus.PENDING);
     }
 

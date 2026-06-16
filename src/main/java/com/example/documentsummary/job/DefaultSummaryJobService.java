@@ -24,6 +24,7 @@ import org.springframework.stereotype.Service;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 
 @Service
@@ -108,14 +109,15 @@ public class DefaultSummaryJobService implements SummaryJobService {
 
     @Override
     public JobStatusView getJobStatus(UUID jobId) {
+        UUID nonNullJobId = Objects.requireNonNull(jobId, "jobId must not be null");
         Instant now = clock.instant();
-        var job = summaryJobRepository.findById(jobId)
-                .orElseThrow(() -> new JobNotFoundException(jobId));
+        var job = summaryJobRepository.findById(nonNullJobId)
+                .orElseThrow(() -> new JobNotFoundException(nonNullJobId));
 
         if ((job.getStatus() == SummaryJobStatus.COMPLETED || job.getStatus() == SummaryJobStatus.FAILED)
                 && job.getResultExpiresAt() != null
                 && job.getResultExpiresAt().isBefore(now)) {
-            throw new JobNotFoundException(jobId);
+            throw new JobNotFoundException(nonNullJobId);
         }
 
         return new JobStatusView(
@@ -140,13 +142,15 @@ public class DefaultSummaryJobService implements SummaryJobService {
     @Override
     @Transactional
     public ClaimJobResult tryClaimForProcessing(UUID jobId, String workerId) {
+        UUID nonNullJobId = Objects.requireNonNull(jobId, "jobId must not be null");
+        String nonNullWorkerId = Objects.requireNonNull(workerId, "workerId must not be null");
         Instant now = clock.instant();
         Instant lockExpiresAt = now.plus(maintenanceProperties.processingLockTimeout());
 
-        int updated = summaryJobRepository.tryClaimForProcessing(jobId, workerId, lockExpiresAt, now);
+        int updated = summaryJobRepository.tryClaimForProcessing(nonNullJobId, nonNullWorkerId, lockExpiresAt, now);
         if (updated == 1) {
-            var job = summaryJobRepository.findById(jobId)
-                    .orElseThrow(() -> new JobNotFoundException(jobId));
+            var job = summaryJobRepository.findById(nonNullJobId)
+                    .orElseThrow(() -> new JobNotFoundException(nonNullJobId));
             return new ClaimJobResult.Claimed(
                     new ProcessingJobSnapshot(
                             job.getId(),
@@ -161,7 +165,7 @@ public class DefaultSummaryJobService implements SummaryJobService {
             );
         }
 
-        var existing = summaryJobRepository.findById(jobId);
+        var existing = summaryJobRepository.findById(nonNullJobId);
         if (existing.isEmpty()) {
             return new ClaimJobResult.NotClaimed(ClaimRejectionReason.NOT_FOUND);
         }
@@ -269,29 +273,31 @@ public class DefaultSummaryJobService implements SummaryJobService {
     @Override
     @Transactional
     public void scheduleRetry(UUID jobId, ScheduleRetryCommand command) {
+        UUID nonNullJobId = Objects.requireNonNull(jobId, "jobId must not be null");
+        ScheduleRetryCommand nonNullCommand = Objects.requireNonNull(command, "command must not be null");
         Instant now = clock.instant();
-        var job = summaryJobRepository.findById(jobId)
-                .orElseThrow(() -> new JobNotFoundException(jobId));
+        var job = summaryJobRepository.findById(nonNullJobId)
+                .orElseThrow(() -> new JobNotFoundException(nonNullJobId));
 
         if (job.getStatus() != SummaryJobStatus.PROCESSING) {
-            throw new InvalidJobStateTransitionException("Job is not in PROCESSING state: " + jobId);
+            throw new InvalidJobStateTransitionException("Job is not in PROCESSING state: " + nonNullJobId);
         }
 
         if (job.getAttemptCount() < job.getMaxAttempts()) {
-            int updated = summaryJobRepository.resetToPendingForRetry(jobId, now);
+            int updated = summaryJobRepository.resetToPendingForRetry(nonNullJobId, now);
             if (updated == 0) {
-                throw new InvalidJobStateTransitionException("Could not transition job to PENDING for retry: " + jobId);
+                throw new InvalidJobStateTransitionException("Could not transition job to PENDING for retry: " + nonNullJobId);
             }
 
-            Instant nextAttemptAt = now.plus(command.delay());
-            summaryJobEventRecorder.recordProcessingRequested(jobId, nextAttemptAt);
+            Instant nextAttemptAt = now.plus(nonNullCommand.delay());
+            summaryJobEventRecorder.recordProcessingRequested(nonNullJobId, nextAttemptAt);
             return;
         }
 
         // Attempts exhausted
-        markFailed(jobId, new FailJobCommand(
-                command.lastErrorCode(),
-                command.safeMessage(),
+        markFailed(nonNullJobId, new FailJobCommand(
+                nonNullCommand.lastErrorCode(),
+                nonNullCommand.safeMessage(),
                 null,
                 null,
                 null,

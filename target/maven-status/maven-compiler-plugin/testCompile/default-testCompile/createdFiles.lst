@@ -1,0 +1,10 @@
+com\example\documentsummary\processing\DocumentSummarizationWorkerTest.class
+com\example\documentsummary\application\UploadRequestValidatorTest.class
+com\example\documentsummary\job\SummaryJobServiceIntegrationTest.class
+com\example\documentsummary\api\mapper\JobStatusResponseMapperTest.class
+com\example\documentsummary\application\DefaultDocumentSummarizationServiceTest.class
+com\example\documentsummary\support\TestClockConfig.class
+com\example\documentsummary\api\DocumentSummarizationControllerIntegrationTest.class
+com\example\documentsummary\outbox\OutboxEventServiceIntegrationTest.class
+com\example\documentsummary\processing\SummarizationJobProcessorIntegrationTest.class
+com\example\documentsummary\support\PostgresIntegrationTest.class

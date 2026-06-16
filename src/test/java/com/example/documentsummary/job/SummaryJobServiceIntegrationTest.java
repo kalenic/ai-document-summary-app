@@ -20,6 +20,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
 import java.time.Duration;
+import java.util.Objects;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -144,8 +145,10 @@ class SummaryJobServiceIntegrationTest extends PostgresIntegrationTest {
         );
 
         assertThat(deleted).isEqualTo(2);
-        assertThat(summaryJobRepository.findById(completedId)).isEmpty();
-        assertThat(summaryJobRepository.findById(failedId)).isEmpty();
+        UUID firstJobId = Objects.requireNonNull(completedId, "firstJobId must not be null");
+        UUID secondJobId = Objects.requireNonNull(failedId, "secondJobId must not be null");
+        assertThat(summaryJobRepository.findById(firstJobId)).isEmpty();
+        assertThat(summaryJobRepository.findById(secondJobId)).isEmpty();
     }
 
     private CreateSummaryJobCommand sampleCommand(UUID jobId) {

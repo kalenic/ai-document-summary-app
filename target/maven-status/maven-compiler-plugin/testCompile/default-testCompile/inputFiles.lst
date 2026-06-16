@@ -1,0 +1,10 @@
+D:\SummaryApp\src\test\java\com\example\documentsummary\api\DocumentSummarizationControllerIntegrationTest.java
+D:\SummaryApp\src\test\java\com\example\documentsummary\api\mapper\JobStatusResponseMapperTest.java
+D:\SummaryApp\src\test\java\com\example\documentsummary\application\DefaultDocumentSummarizationServiceTest.java
+D:\SummaryApp\src\test\java\com\example\documentsummary\application\UploadRequestValidatorTest.java
+D:\SummaryApp\src\test\java\com\example\documentsummary\job\SummaryJobServiceIntegrationTest.java
+D:\SummaryApp\src\test\java\com\example\documentsummary\outbox\OutboxEventServiceIntegrationTest.java
+D:\SummaryApp\src\test\java\com\example\documentsummary\processing\DocumentSummarizationWorkerTest.java
+D:\SummaryApp\src\test\java\com\example\documentsummary\processing\SummarizationJobProcessorIntegrationTest.java
+D:\SummaryApp\src\test\java\com\example\documentsummary\support\PostgresIntegrationTest.java
+D:\SummaryApp\src\test\java\com\example\documentsummary\support\TestClockConfig.java
