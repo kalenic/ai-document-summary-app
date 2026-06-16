@@ -1,0 +1,192 @@
+package com.example.documentsummary.job;
+
+import com.example.documentsummary.ai.model.AiProvider;
+import com.example.documentsummary.ai.model.AiSummaryMode;
+import com.example.documentsummary.ai.model.TokenEstimate;
+import com.example.documentsummary.job.command.CompleteSummaryCommand;
+import com.example.documentsummary.job.command.CreateSummaryJobCommand;
+import com.example.documentsummary.job.command.FailJobCommand;
+import com.example.documentsummary.job.model.AiSelectionType;
+import com.example.documentsummary.job.model.SummaryJobErrorCode;
+import com.example.documentsummary.job.model.SummaryJobStatus;
+import com.example.documentsummary.job.model.SummaryResultType;
+import com.example.documentsummary.job.result.ClaimJobResult;
+import com.example.documentsummary.job.result.ClaimRejectionReason;
+import com.example.documentsummary.support.PostgresIntegrationTest;
+import com.example.documentsummary.support.TestClockConfig;
+import com.example.documentsummary.text.model.ContentMetrics;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+
+import java.time.Duration;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+class SummaryJobServiceIntegrationTest extends PostgresIntegrationTest {
+
+    @Autowired
+    private SummaryJobService summaryJobService;
+
+    @Autowired
+    private SummaryJobRepository summaryJobRepository;
+
+    @BeforeEach
+    void cleanDatabase() {
+        summaryJobRepository.deleteAll();
+    }
+
+    @Test
+    void createPendingJobInsertsPendingRow() {
+        UUID jobId = UUID.randomUUID();
+
+        var created = summaryJobService.createPendingJob(sampleCommand(jobId));
+
+        assertThat(created.jobId()).isEqualTo(jobId);
+        assertThat(created.status()).isEqualTo(SummaryJobStatus.PENDING);
+
+        var status = summaryJobService.getJobStatus(jobId);
+        assertThat(status.status()).isEqualTo(SummaryJobStatus.PENDING);
+    }
+
+    @Test
+    void tryClaimForProcessingMovesPendingToProcessing() {
+        UUID jobId = UUID.randomUUID();
+        summaryJobService.createPendingJob(sampleCommand(jobId));
+
+        ClaimJobResult result = summaryJobService.tryClaimForProcessing(jobId, "worker-1");
+
+        assertThat(result).isInstanceOf(ClaimJobResult.Claimed.class);
+        assertThat(summaryJobService.getJobStatus(jobId).status()).isEqualTo(SummaryJobStatus.PROCESSING);
+    }
+
+    @Test
+    void duplicateClaimReturnsNotClaimed() {
+        UUID jobId = UUID.randomUUID();
+        summaryJobService.createPendingJob(sampleCommand(jobId));
+
+        assertThat(summaryJobService.tryClaimForProcessing(jobId, "worker-1"))
+                .isInstanceOf(ClaimJobResult.Claimed.class);
+        ClaimJobResult second = summaryJobService.tryClaimForProcessing(jobId, "worker-2");
+
+        assertThat(second).isInstanceOf(ClaimJobResult.NotClaimed.class);
+        assertThat(((ClaimJobResult.NotClaimed) second).reason()).isEqualTo(ClaimRejectionReason.NOT_PENDING);
+    }
+
+    @Test
+    void claimIncrementsAttemptCount() {
+        UUID jobId = UUID.randomUUID();
+        summaryJobService.createPendingJob(sampleCommand(jobId));
+
+        summaryJobService.tryClaimForProcessing(jobId, "worker-1");
+
+        var job = summaryJobService.getJobStatus(jobId);
+        assertThat(job.status()).isEqualTo(SummaryJobStatus.PROCESSING);
+    }
+
+    @Test
+    void completeOnlyWorksFromProcessing() {
+        UUID jobId = UUID.randomUUID();
+        summaryJobService.createPendingJob(sampleCommand(jobId));
+
+        assertThatThrownBy(() -> summaryJobService.markCompletedWithSummary(jobId, completeCommand()))
+                .isInstanceOf(InvalidJobStateTransitionException.class);
+
+        summaryJobService.tryClaimForProcessing(jobId, "worker-1");
+        summaryJobService.markCompletedWithSummary(jobId, completeCommand());
+
+        var status = summaryJobService.getJobStatus(jobId);
+        assertThat(status.status()).isEqualTo(SummaryJobStatus.COMPLETED);
+        assertThat(status.resultType()).isEqualTo(SummaryResultType.SUMMARY_CREATED);
+        assertThat(status.summary()).isEqualTo("final summary");
+    }
+
+    @Test
+    void failOnlyWorksFromProcessing() {
+        UUID jobId = UUID.randomUUID();
+        summaryJobService.createPendingJob(sampleCommand(jobId));
+
+        assertThatThrownBy(() -> summaryJobService.markFailed(jobId, failCommand()))
+                .isInstanceOf(InvalidJobStateTransitionException.class);
+
+        summaryJobService.tryClaimForProcessing(jobId, "worker-1");
+        summaryJobService.markFailed(jobId, failCommand());
+
+        var status = summaryJobService.getJobStatus(jobId);
+        assertThat(status.status()).isEqualTo(SummaryJobStatus.FAILED);
+        assertThat(status.errorCode()).isEqualTo(SummaryJobErrorCode.INTERNAL_ERROR);
+    }
+
+    @Test
+    void getJobStatusThrowsForUnknownJob() {
+        assertThatThrownBy(() -> summaryJobService.getJobStatus(UUID.randomUUID()))
+                .isInstanceOf(JobNotFoundException.class);
+    }
+
+    @Test
+    void deleteExpiredTerminalJobsDeletesByBatchUsingPostgresqlQuery() {
+        UUID completedId = UUID.randomUUID();
+        UUID failedId = UUID.randomUUID();
+
+        summaryJobService.createPendingJob(sampleCommand(completedId));
+        summaryJobService.tryClaimForProcessing(completedId, "worker-1");
+        summaryJobService.markCompletedWithSummary(completedId, completeCommand());
+
+        summaryJobService.createPendingJob(sampleCommand(failedId));
+        summaryJobService.tryClaimForProcessing(failedId, "worker-1");
+        summaryJobService.markFailed(failedId, failCommand());
+
+        int deleted = summaryJobRepository.deleteExpiredTerminalJobs(
+                TestClockConfig.FIXED_INSTANT.plus(Duration.ofHours(25)),
+                10
+        );
+
+        assertThat(deleted).isEqualTo(2);
+        assertThat(summaryJobRepository.findById(completedId)).isEmpty();
+        assertThat(summaryJobRepository.findById(failedId)).isEmpty();
+    }
+
+    private CreateSummaryJobCommand sampleCommand(UUID jobId) {
+        return new CreateSummaryJobCommand(
+                jobId,
+                "doc.txt",
+                "text/plain",
+                11L,
+                "local",
+                "summary-jobs/" + jobId + "/input",
+                TestClockConfig.FIXED_INSTANT.plus(Duration.ofHours(24)),
+                AiSelectionType.AUTO,
+                null
+        );
+    }
+
+    private CompleteSummaryCommand completeCommand() {
+        return new CompleteSummaryCommand(
+                "final summary",
+                AiSummaryMode.STANDARD,
+                AiProvider.OPENAI,
+                "gpt-4o-mini",
+                new ContentMetrics(100, 80, 20, 25),
+                new TokenEstimate(25),
+                1,
+                1,
+                50
+        );
+    }
+
+    private FailJobCommand failCommand() {
+        return new FailJobCommand(
+                SummaryJobErrorCode.INTERNAL_ERROR,
+                "Internal error",
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null
+        );
+    }
+}

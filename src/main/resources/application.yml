@@ -1,0 +1,156 @@
+server:
+  port: 8080
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+
+spring:
+  application:
+    name: document-summary-app
+
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/summaryapp}
+    username: ${DB_USER:summary}
+    password: ${DB_PASSWORD:summary}
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+
+  flyway:
+    enabled: true
+
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+
+    producer:
+      properties:
+        enable.idempotence: true
+        acks: all
+
+    consumer:
+      enable-auto-commit: false
+      properties:
+        max.poll.records: 1
+        max.poll.interval.ms: 2100000
+
+    listener:
+      ack-mode: record
+      concurrency: 3
+
+  servlet:
+    multipart:
+      max-file-size: 60MB
+      max-request-size: 60MB
+
+app:
+  kafka:
+    topics:
+      document-summary-jobs: document-summary-jobs
+    consumer-groups:
+      document-summary-workers: document-summary-workers
+
+  storage:
+    local:
+      root-directory: ./data/uploads
+    temporary:
+      ttl: 24h
+
+  jobs:
+    max-attempts: 3
+    processing-lock-timeout: 30m
+    result-ttl: 24h
+    failed-result-ttl: 24h
+
+    stale-processing-recovery:
+      enabled: true
+      interval: 1m
+      batch-size: 50
+      retry-delay: 30s
+
+    expired-result-cleanup:
+      enabled: true
+      interval: 30m
+      batch-size: 500
+
+  processing:
+    minimum-content:
+      min-meaningful-characters: 20
+      min-summarizable-characters: 300
+      min-words: 50
+      min-estimated-tokens: 75
+
+    limits:
+      max-file-size-bytes: 52428800
+      max-page-count: 500
+      max-meaningful-characters: 1000000
+      max-estimated-input-tokens: 250000
+      max-chunks: 100
+      max-ai-calls-per-job: 120
+      max-processing-duration: 20m
+
+  outbox:
+    publisher:
+      enabled: true
+      batch-size: 10
+      poll-interval: 1s
+      publish-lock-timeout: 2m
+      max-publish-attempts: 5
+
+    stale-publishing-recovery:
+      enabled: true
+      interval: 1m
+      batch-size: 100
+
+    cleanup:
+      enabled: true
+      interval: 10m
+      published-retention: 72h
+      failed-retention: 7d
+      batch-size: 500
+
+  ai:
+    mode-selection:
+      standard-auto-max-tokens: 50000
+      deep-analysis-auto-max-tokens: 150000
+
+    profiles:
+      - profile-id: standard-openai-gpt-4o-mini
+        mode: STANDARD
+        provider: OPENAI
+        model: gpt-4o-mini
+        max-input-tokens: 120000
+        max-output-tokens: 2000
+        max-tokens-per-chunk: 12000
+        chunk-overlap-tokens: 300
+        priority: 1
+        enabled: true
+
+      - profile-id: deep-anthropic-claude-3-7-sonnet
+        mode: DEEP_ANALYSIS
+        provider: ANTHROPIC
+        model: claude-3-7-sonnet
+        max-input-tokens: 180000
+        max-output-tokens: 4000
+        max-tokens-per-chunk: 12000
+        chunk-overlap-tokens: 500
+        priority: 1
+        enabled: true
+
+      - profile-id: enterprise-google-gemini-1-5-pro
+        mode: ENTERPRISE_LONG
+        provider: GOOGLE_GEMINI
+        model: gemini-1.5-pro
+        max-input-tokens: 1000000
+        max-output-tokens: 6000
+        max-tokens-per-chunk: 30000
+        chunk-overlap-tokens: 800
+        priority: 1
+        enabled: true
+
