@@ -26,9 +26,10 @@ public class TikaDocumentTypeDetector implements DocumentTypeDetector {
         DocumentType documentType = mapContentType(detectedContentType);
 
         if (documentType == DocumentType.UNKNOWN) {
-            documentType = mapExtension(originalFilename);
-            if (documentType != DocumentType.UNKNOWN && detectedContentType.isBlank()) {
-                detectedContentType = extensionFallbackContentType(documentType);
+            DocumentType extensionType = mapExtension(originalFilename);
+            if (extensionType != DocumentType.UNKNOWN) {
+                documentType = extensionType;
+                detectedContentType = extensionFallbackContentType(extensionType);
             }
         }
 

@@ -1,6 +1,7 @@
 com\example\documentsummary\text\DefaultContentMetricsCalculatorTest.class
 com\example\documentsummary\text\DefaultMinimumContentPolicyTest.class
 com\example\documentsummary\processing\DocumentSummarizationWorkerTest.class
+com\example\documentsummary\extraction\model\DocumentExtractionContextTest.class
 com\example\documentsummary\api\mapper\JobStatusResponseMapperTest.class
 com\example\documentsummary\application\DefaultDocumentSummarizationServiceTest.class
 com\example\documentsummary\api\DocumentSummarizationControllerIntegrationTest.class
@@ -11,6 +12,7 @@ com\example\documentsummary\application\UploadRequestValidatorTest.class
 com\example\documentsummary\job\SummaryJobServiceIntegrationTest.class
 com\example\documentsummary\support\TestClockConfig.class
 com\example\documentsummary\extraction\detector\TikaDocumentTypeDetectorTest.class
+com\example\documentsummary\extraction\model\DocumentExtractionInputTest.class
 com\example\documentsummary\text\DefaultExtractedTextNormalizerTest.class
 com\example\documentsummary\outbox\OutboxEventServiceIntegrationTest.class
 com\example\documentsummary\extraction\txt\TxtDocumentExtractorTest.class

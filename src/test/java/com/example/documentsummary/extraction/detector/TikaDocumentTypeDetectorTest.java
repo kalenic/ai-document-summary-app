@@ -45,6 +45,7 @@ class TikaDocumentTypeDetectorTest {
         DetectedDocumentType detected = detector.detect(file, "sample.txt", "application/octet-stream");
 
         assertThat(detected.documentType()).isEqualTo(DocumentType.TXT);
+        assertThat(detected.detectedContentType()).isEqualTo("text/plain");
     }
 
     @Test

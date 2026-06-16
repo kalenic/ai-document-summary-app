@@ -189,7 +189,7 @@ public class DefaultSummaryJobService implements SummaryJobService {
         int updated = summaryJobRepository.markCompletedWithSummary(
                 jobId,
                 command.summaryText(),
-                command.contentMetrics().meaningfulCharacterCount(),
+                command.contentMetrics().characterCount(),
                 command.contentMetrics().wordCount(),
                 command.tokenEstimate().estimatedInputTokens(),
                 command.estimatedOutputTokens(),
@@ -225,7 +225,7 @@ public class DefaultSummaryJobService implements SummaryJobService {
         int updated = summaryJobRepository.markCompletedWithoutSummary(
                 jobId,
                 resultType,
-                contentMetrics.meaningfulCharacterCount(),
+                contentMetrics.characterCount(),
                 contentMetrics.wordCount(),
                 contentMetrics.estimatedTokens(),
                 now,
@@ -242,7 +242,7 @@ public class DefaultSummaryJobService implements SummaryJobService {
         Instant now = clock.instant();
         Instant resultExpiresAt = now.plus(maintenanceProperties.failedResultTtl());
 
-        Integer meaningfulCharacterCount = command.contentMetrics() != null ? command.contentMetrics().meaningfulCharacterCount() : null;
+        Integer characterCount = command.contentMetrics() != null ? command.contentMetrics().characterCount() : null;
         Integer wordCount = command.contentMetrics() != null ? command.contentMetrics().wordCount() : null;
         Integer estimatedInputTokens = command.tokenEstimate() != null ? command.tokenEstimate().estimatedInputTokens() : null;
 
@@ -254,7 +254,7 @@ public class DefaultSummaryJobService implements SummaryJobService {
                 jobId,
                 command.errorCode().name(),
                 command.safeErrorMessage(),
-                meaningfulCharacterCount,
+                characterCount,
                 wordCount,
                 estimatedInputTokens,
                 command.chunkCount(),

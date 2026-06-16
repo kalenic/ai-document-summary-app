@@ -102,6 +102,11 @@ class SummaryJobServiceIntegrationTest extends PostgresIntegrationTest {
         assertThat(status.status()).isEqualTo(SummaryJobStatus.COMPLETED);
         assertThat(status.resultType()).isEqualTo(SummaryResultType.SUMMARY_CREATED);
         assertThat(status.summary()).isEqualTo("final summary");
+
+        var storedJob = summaryJobRepository.findById(jobId).orElseThrow();
+        assertThat(storedJob.getExtractedCharacterCount()).isEqualTo(100);
+        assertThat(storedJob.getExtractedWordCount()).isEqualTo(20);
+        assertThat(storedJob.getEstimatedInputTokens()).isEqualTo(25);
     }
 
     @Test
@@ -118,6 +123,46 @@ class SummaryJobServiceIntegrationTest extends PostgresIntegrationTest {
         var status = summaryJobService.getJobStatus(jobId);
         assertThat(status.status()).isEqualTo(SummaryJobStatus.FAILED);
         assertThat(status.errorCode()).isEqualTo(SummaryJobErrorCode.INTERNAL_ERROR);
+    }
+
+    @Test
+    void completedWithoutSummaryStoresTotalCharacterCount() {
+        UUID jobId = UUID.randomUUID();
+        ContentMetrics metrics = new ContentMetrics(100, 80, 20, 25);
+
+        summaryJobService.createPendingJob(sampleCommand(jobId));
+        summaryJobService.tryClaimForProcessing(jobId, "worker-1");
+        summaryJobService.markCompletedWithNoExtractableText(jobId, metrics);
+
+        var storedJob = summaryJobRepository.findById(jobId).orElseThrow();
+        assertThat(storedJob.getExtractedCharacterCount()).isEqualTo(100);
+        assertThat(storedJob.getExtractedWordCount()).isEqualTo(20);
+        assertThat(storedJob.getEstimatedInputTokens()).isEqualTo(25);
+    }
+
+    @Test
+    void failedJobStoresTotalCharacterCountFromMetrics() {
+        UUID jobId = UUID.randomUUID();
+        ContentMetrics metrics = new ContentMetrics(100, 80, 20, 25);
+
+        summaryJobService.createPendingJob(sampleCommand(jobId));
+        summaryJobService.tryClaimForProcessing(jobId, "worker-1");
+        summaryJobService.markFailed(jobId, new FailJobCommand(
+                SummaryJobErrorCode.AI_PROCESSING_FAILED,
+                "AI processing failed",
+                metrics,
+                new TokenEstimate(25),
+                null,
+                null,
+                null,
+                null,
+                null
+        ));
+
+        var storedJob = summaryJobRepository.findById(jobId).orElseThrow();
+        assertThat(storedJob.getExtractedCharacterCount()).isEqualTo(100);
+        assertThat(storedJob.getExtractedWordCount()).isEqualTo(20);
+        assertThat(storedJob.getEstimatedInputTokens()).isEqualTo(25);
     }
 
     @Test

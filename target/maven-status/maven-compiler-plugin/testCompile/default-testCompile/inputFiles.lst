@@ -4,6 +4,8 @@ D:\SummaryApp\src\test\java\com\example\documentsummary\application\DefaultDocum
 D:\SummaryApp\src\test\java\com\example\documentsummary\application\UploadRequestValidatorTest.java
 D:\SummaryApp\src\test\java\com\example\documentsummary\extraction\detector\TikaDocumentTypeDetectorTest.java
 D:\SummaryApp\src\test\java\com\example\documentsummary\extraction\image\ImageDocumentExtractorTest.java
+D:\SummaryApp\src\test\java\com\example\documentsummary\extraction\model\DocumentExtractionContextTest.java
+D:\SummaryApp\src\test\java\com\example\documentsummary\extraction\model\DocumentExtractionInputTest.java
 D:\SummaryApp\src\test\java\com\example\documentsummary\extraction\txt\TxtDocumentExtractorTest.java
 D:\SummaryApp\src\test\java\com\example\documentsummary\job\SummaryJobServiceIntegrationTest.java
 D:\SummaryApp\src\test\java\com\example\documentsummary\outbox\OutboxEventServiceIntegrationTest.java
