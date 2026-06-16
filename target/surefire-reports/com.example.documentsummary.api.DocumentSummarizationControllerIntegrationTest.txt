@@ -1,4 +1,4 @@
 -------------------------------------------------------------------------------
 Test set: com.example.documentsummary.api.DocumentSummarizationControllerIntegrationTest
 -------------------------------------------------------------------------------
-Tests run: 7, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 13.79 s -- in com.example.documentsummary.api.DocumentSummarizationControllerIntegrationTest
+Tests run: 7, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 11.71 s -- in com.example.documentsummary.api.DocumentSummarizationControllerIntegrationTest

@@ -32,7 +32,7 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ApiErrorResponse> handleMissingFile(MissingFileException ex, HttpServletRequest request) {
         return ResponseEntity
                 .status(HttpStatus.BAD_REQUEST)
-                .body(new ApiErrorResponse("INPUT_FILE_MISSING", ex.getMessage(), clock.instant(), request.getRequestURI()));
+                .body(new ApiErrorResponse("MISSING_FILE", ex.getMessage(), clock.instant(), request.getRequestURI()));
     }
 
     @ExceptionHandler(EmptyFileException.class)
