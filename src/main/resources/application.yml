@@ -95,6 +95,10 @@ app:
       max-ai-calls-per-job: 120
       max-processing-duration: 20m
 
+    chunking:
+      max-tokens-per-chunk: 12000
+      overlap-tokens: 0
+
   outbox:
     publisher:
       enabled: true

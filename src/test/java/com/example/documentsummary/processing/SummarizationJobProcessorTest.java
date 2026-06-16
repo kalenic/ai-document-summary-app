@@ -1,8 +1,15 @@
 package com.example.documentsummary.processing;
 
 import com.example.documentsummary.ai.model.AiSummaryMode;
+import com.example.documentsummary.chunking.DocumentChunker;
+import com.example.documentsummary.chunking.exception.DocumentTooLargeForChunkingException;
+import com.example.documentsummary.chunking.model.ChunkingPlan;
+import com.example.documentsummary.chunking.model.ChunkingResult;
+import com.example.documentsummary.chunking.model.DocumentChunk;
 import com.example.documentsummary.common.SafeErrorMessageResolver;
 import com.example.documentsummary.common.WorkerIdentityProvider;
+import com.example.documentsummary.config.ChunkingProperties;
+import com.example.documentsummary.config.ProcessingLimitProperties;
 import com.example.documentsummary.extraction.DocumentExtractor;
 import com.example.documentsummary.extraction.exception.DocumentExtractionException;
 import com.example.documentsummary.extraction.model.DocumentExtractionInput;
@@ -12,13 +19,18 @@ import com.example.documentsummary.job.SummaryJobService;
 import com.example.documentsummary.job.command.FailJobCommand;
 import com.example.documentsummary.job.model.AiSelectionType;
 import com.example.documentsummary.job.model.SummaryJobErrorCode;
-import com.example.documentsummary.job.model.SummaryJobStatus;
 import com.example.documentsummary.job.result.ClaimJobResult;
 import com.example.documentsummary.job.result.ClaimRejectionReason;
 import com.example.documentsummary.job.view.ProcessingJobSnapshot;
+import com.example.documentsummary.processing.limit.ProcessingLimitDecision;
+import com.example.documentsummary.processing.limit.ProcessingLimitInput;
+import com.example.documentsummary.processing.limit.ProcessingLimitPolicy;
+import com.example.documentsummary.processing.token.TokenEstimate;
+import com.example.documentsummary.processing.token.TokenEstimator;
 import com.example.documentsummary.storage.ProcessingInputFile;
 import com.example.documentsummary.storage.TemporaryFileStorage;
 import com.example.documentsummary.storage.exception.InputFileMissingException;
+import com.example.documentsummary.support.TestClockConfig;
 import com.example.documentsummary.text.ContentMetricsCalculator;
 import com.example.documentsummary.text.ExtractedTextNormalizer;
 import com.example.documentsummary.text.MinimumContentDecision;
@@ -37,6 +49,11 @@ import org.mockito.quality.Strictness;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -74,8 +91,29 @@ class SummarizationJobProcessorTest {
     @Mock
     private MinimumContentPolicy minimumContentPolicy;
 
+    @Mock
+    private TokenEstimator tokenEstimator;
+
+    @Mock
+    private ProcessingLimitPolicy processingLimitPolicy;
+
+    @Mock
+    private DocumentChunker documentChunker;
+
     @TempDir
     Path tempDir;
+
+    private final ProcessingLimitProperties processingLimitProperties = new ProcessingLimitProperties(
+            52_428_800L,
+            500,
+            1_000_000,
+            250_000,
+            100,
+            120,
+            Duration.ofMinutes(20)
+    );
+
+    private final ChunkingProperties chunkingProperties = new ChunkingProperties(12_000, 0);
 
     private SummarizationJobProcessor processor;
     private UUID jobId;
@@ -91,7 +129,13 @@ class SummarizationJobProcessorTest {
                 documentExtractor,
                 extractedTextNormalizer,
                 contentMetricsCalculator,
-                minimumContentPolicy
+                minimumContentPolicy,
+                tokenEstimator,
+                processingLimitPolicy,
+                processingLimitProperties,
+                chunkingProperties,
+                documentChunker,
+                Clock.fixed(TestClockConfig.FIXED_INSTANT, ZoneOffset.UTC)
         );
 
         jobId = UUID.randomUUID();
@@ -151,6 +195,7 @@ class SummarizationJobProcessorTest {
         processor.process(jobId);
 
         verify(summaryJobService).markCompletedWithNoExtractableText(jobId, metrics);
+        verify(tokenEstimator, never()).estimate(any());
         verify(temporaryFileStorage).delete("local", jobSnapshot.storageKey());
     }
 
@@ -168,21 +213,37 @@ class SummarizationJobProcessorTest {
         processor.process(jobId);
 
         verify(summaryJobService).markCompletedWithInsufficientContent(jobId, metrics);
+        verify(tokenEstimator, never()).estimate(any());
         verify(temporaryFileStorage).delete("local", jobSnapshot.storageKey());
     }
 
     @Test
-    void processableMarksFailedWithAiProcessingNotImplemented() throws Exception {
-        stubExtraction(new ExtractedDocument(
+    void processableRunsLimitCheckAndChunkingBeforeTemporaryAiFailure() throws Exception {
+        ExtractedDocument extractedDocument = new ExtractedDocument(
                 "This is enough text to be processable in a later phase.",
                 false,
                 new DocumentExtractionMetadata("text/plain", null, 55)
-        ));
+        );
+        stubExtraction(extractedDocument);
         ContentMetrics metrics = new ContentMetrics(55, 400, 60, 100);
+        TokenEstimate tokenEstimate = new TokenEstimate(100);
+        ChunkingResult chunkingResult = new ChunkingResult(
+                List.of(new DocumentChunk(0, "chunk-one", 100)),
+                1
+        );
+
         when(contentMetricsCalculator.calculate(any())).thenReturn(metrics);
         when(minimumContentPolicy.evaluate(metrics)).thenReturn(MinimumContentDecision.PROCESSABLE);
+        when(tokenEstimator.estimate(any())).thenReturn(tokenEstimate);
+        when(processingLimitPolicy.evaluate(any(ProcessingLimitInput.class)))
+                .thenReturn(ProcessingLimitDecision.ALLOWED);
+        when(documentChunker.chunk(any(), any(ChunkingPlan.class))).thenReturn(chunkingResult);
 
         processor.process(jobId);
+
+        verify(tokenEstimator).estimate(extractedDocument.text());
+        verify(processingLimitPolicy).evaluate(any(ProcessingLimitInput.class));
+        verify(documentChunker).chunk(eq(extractedDocument.text()), any(ChunkingPlan.class));
 
         ArgumentCaptor<FailJobCommand> commandCaptor = ArgumentCaptor.forClass(FailJobCommand.class);
         verify(summaryJobService).markFailed(eq(jobId), commandCaptor.capture());
@@ -190,7 +251,87 @@ class SummarizationJobProcessorTest {
         assertThat(command.errorCode()).isEqualTo(SummaryJobErrorCode.AI_PROCESSING_FAILED);
         assertThat(command.safeErrorMessage()).isEqualTo("AI summarization is not implemented yet.");
         assertThat(command.contentMetrics()).isEqualTo(metrics);
+        assertThat(command.tokenEstimate().estimatedInputTokens()).isEqualTo(100);
+        assertThat(command.chunkCount()).isEqualTo(1);
+        assertThat(command.aiCallCount()).isEqualTo(1);
         verify(temporaryFileStorage).delete("local", jobSnapshot.storageKey());
+    }
+
+    @Test
+    void processingLimitTooLargeMarksFailedWithoutChunking() throws Exception {
+        stubExtraction(new ExtractedDocument(
+                "Processable text with enough content for the pipeline.",
+                false,
+                new DocumentExtractionMetadata("text/plain", null, 55)
+        ));
+        ContentMetrics metrics = new ContentMetrics(55, 400, 60, 100);
+        when(contentMetricsCalculator.calculate(any())).thenReturn(metrics);
+        when(minimumContentPolicy.evaluate(metrics)).thenReturn(MinimumContentDecision.PROCESSABLE);
+        when(tokenEstimator.estimate(any())).thenReturn(new TokenEstimate(100));
+        when(processingLimitPolicy.evaluate(any(ProcessingLimitInput.class)))
+                .thenReturn(ProcessingLimitDecision.TOO_LARGE);
+
+        processor.process(jobId);
+
+        verify(documentChunker, never()).chunk(any(), any());
+        ArgumentCaptor<FailJobCommand> commandCaptor = ArgumentCaptor.forClass(FailJobCommand.class);
+        verify(summaryJobService).markFailed(eq(jobId), commandCaptor.capture());
+        assertThat(commandCaptor.getValue().errorCode()).isEqualTo(SummaryJobErrorCode.DOCUMENT_TOO_LARGE_TO_PROCESS);
+        assertThat(commandCaptor.getValue().safeErrorMessage())
+                .isEqualTo("The document is too large to process with the current limits.");
+    }
+
+    @Test
+    void documentTooLargeForChunkingMarksFailed() throws Exception {
+        stubExtraction(new ExtractedDocument(
+                "Processable text with enough content for the pipeline.",
+                false,
+                new DocumentExtractionMetadata("text/plain", null, 55)
+        ));
+        ContentMetrics metrics = new ContentMetrics(55, 400, 60, 100);
+        when(contentMetricsCalculator.calculate(any())).thenReturn(metrics);
+        when(minimumContentPolicy.evaluate(metrics)).thenReturn(MinimumContentDecision.PROCESSABLE);
+        when(tokenEstimator.estimate(any())).thenReturn(new TokenEstimate(100));
+        when(processingLimitPolicy.evaluate(any(ProcessingLimitInput.class)))
+                .thenReturn(ProcessingLimitDecision.ALLOWED);
+        when(documentChunker.chunk(any(), any(ChunkingPlan.class)))
+                .thenThrow(new DocumentTooLargeForChunkingException("too many chunks"));
+
+        processor.process(jobId);
+
+        ArgumentCaptor<FailJobCommand> commandCaptor = ArgumentCaptor.forClass(FailJobCommand.class);
+        verify(summaryJobService).markFailed(eq(jobId), commandCaptor.capture());
+        assertThat(commandCaptor.getValue().errorCode()).isEqualTo(SummaryJobErrorCode.DOCUMENT_TOO_LARGE_TO_PROCESS);
+    }
+
+    @Test
+    void processingTimeoutMarksFailed() throws Exception {
+        SummarizationJobProcessor timeoutProcessor = new SummarizationJobProcessor(
+                summaryJobService,
+                workerIdentityProvider,
+                safeErrorMessageResolver,
+                temporaryFileStorage,
+                documentExtractor,
+                extractedTextNormalizer,
+                contentMetricsCalculator,
+                minimumContentPolicy,
+                tokenEstimator,
+                processingLimitPolicy,
+                processingLimitProperties,
+                chunkingProperties,
+                documentChunker,
+                new ExpiringClock(TestClockConfig.FIXED_INSTANT, 2)
+        );
+
+        stubInputFile();
+
+        timeoutProcessor.process(jobId);
+
+        ArgumentCaptor<FailJobCommand> commandCaptor = ArgumentCaptor.forClass(FailJobCommand.class);
+        verify(summaryJobService).markFailed(eq(jobId), commandCaptor.capture());
+        assertThat(commandCaptor.getValue().errorCode()).isEqualTo(SummaryJobErrorCode.PROCESSING_TIMEOUT);
+        assertThat(commandCaptor.getValue().safeErrorMessage())
+                .isEqualTo("The job did not finish within the allowed processing time.");
     }
 
     @Test
@@ -235,5 +376,36 @@ class SummarizationJobProcessorTest {
         ArgumentCaptor<FailJobCommand> commandCaptor = ArgumentCaptor.forClass(FailJobCommand.class);
         verify(summaryJobService).markFailed(eq(jobId), commandCaptor.capture());
         assertThat(commandCaptor.getValue().errorCode()).isEqualTo(errorCode);
+    }
+
+    private static final class ExpiringClock extends Clock {
+
+        private final Instant start;
+        private final int expireOnCall;
+        private int calls = 0;
+
+        private ExpiringClock(Instant start, int expireOnCall) {
+            this.start = start;
+            this.expireOnCall = expireOnCall;
+        }
+
+        @Override
+        public ZoneOffset getZone() {
+            return ZoneOffset.UTC;
+        }
+
+        @Override
+        public Clock withZone(java.time.ZoneId zone) {
+            return this;
+        }
+
+        @Override
+        public Instant instant() {
+            calls++;
+            if (calls >= expireOnCall) {
+                return start.plus(Duration.ofMinutes(20));
+            }
+            return start;
+        }
     }
 }

@@ -6,6 +6,7 @@ import com.example.documentsummary.config.OutboxProperties;
 import com.example.documentsummary.config.StorageProperties;
 import com.example.documentsummary.config.ProcessingLimitProperties;
 import com.example.documentsummary.config.MinimumContentProperties;
+import com.example.documentsummary.config.ChunkingProperties;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
@@ -19,7 +20,8 @@ import org.springframework.scheduling.annotation.EnableScheduling;
         OutboxProperties.class,
         StorageProperties.class,
         ProcessingLimitProperties.class,
-        MinimumContentProperties.class
+        MinimumContentProperties.class,
+        ChunkingProperties.class
 })
 public class DocumentSummaryApplication {
     public static void main(String[] args) {

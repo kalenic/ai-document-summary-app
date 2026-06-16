@@ -166,6 +166,30 @@ class SummaryJobServiceIntegrationTest extends PostgresIntegrationTest {
     }
 
     @Test
+    void failedJobStoresChunkAndAiCallCountsWhenProvided() {
+        UUID jobId = UUID.randomUUID();
+        ContentMetrics metrics = new ContentMetrics(100, 80, 20, 25);
+
+        summaryJobService.createPendingJob(sampleCommand(jobId));
+        summaryJobService.tryClaimForProcessing(jobId, "worker-1");
+        summaryJobService.markFailed(jobId, new FailJobCommand(
+                SummaryJobErrorCode.AI_PROCESSING_FAILED,
+                "AI processing failed",
+                metrics,
+                new TokenEstimate(25),
+                3,
+                4,
+                null,
+                null,
+                null
+        ));
+
+        var storedJob = summaryJobRepository.findById(jobId).orElseThrow();
+        assertThat(storedJob.getChunkCount()).isEqualTo(3);
+        assertThat(storedJob.getAiCallCount()).isEqualTo(4);
+    }
+
+    @Test
     void getJobStatusThrowsForUnknownJob() {
         assertThatThrownBy(() -> summaryJobService.getJobStatus(UUID.randomUUID()))
                 .isInstanceOf(JobNotFoundException.class);

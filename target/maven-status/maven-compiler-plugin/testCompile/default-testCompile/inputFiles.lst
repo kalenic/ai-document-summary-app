@@ -2,6 +2,7 @@ D:\SummaryApp\src\test\java\com\example\documentsummary\api\DocumentSummarizatio
 D:\SummaryApp\src\test\java\com\example\documentsummary\api\mapper\JobStatusResponseMapperTest.java
 D:\SummaryApp\src\test\java\com\example\documentsummary\application\DefaultDocumentSummarizationServiceTest.java
 D:\SummaryApp\src\test\java\com\example\documentsummary\application\UploadRequestValidatorTest.java
+D:\SummaryApp\src\test\java\com\example\documentsummary\chunking\ParagraphAwareDocumentChunkerTest.java
 D:\SummaryApp\src\test\java\com\example\documentsummary\extraction\detector\TikaDocumentTypeDetectorTest.java
 D:\SummaryApp\src\test\java\com\example\documentsummary\extraction\image\ImageDocumentExtractorTest.java
 D:\SummaryApp\src\test\java\com\example\documentsummary\extraction\model\DocumentExtractionContextTest.java
@@ -9,9 +10,12 @@ D:\SummaryApp\src\test\java\com\example\documentsummary\extraction\model\Documen
 D:\SummaryApp\src\test\java\com\example\documentsummary\extraction\txt\TxtDocumentExtractorTest.java
 D:\SummaryApp\src\test\java\com\example\documentsummary\job\SummaryJobServiceIntegrationTest.java
 D:\SummaryApp\src\test\java\com\example\documentsummary\outbox\OutboxEventServiceIntegrationTest.java
+D:\SummaryApp\src\test\java\com\example\documentsummary\processing\deadline\ProcessingDeadlineTest.java
 D:\SummaryApp\src\test\java\com\example\documentsummary\processing\DocumentSummarizationWorkerTest.java
+D:\SummaryApp\src\test\java\com\example\documentsummary\processing\limit\DefaultProcessingLimitPolicyTest.java
 D:\SummaryApp\src\test\java\com\example\documentsummary\processing\SummarizationJobProcessorIntegrationTest.java
 D:\SummaryApp\src\test\java\com\example\documentsummary\processing\SummarizationJobProcessorTest.java
+D:\SummaryApp\src\test\java\com\example\documentsummary\processing\token\ApproximateTokenEstimatorTest.java
 D:\SummaryApp\src\test\java\com\example\documentsummary\support\PostgresIntegrationTest.java
 D:\SummaryApp\src\test\java\com\example\documentsummary\support\TestClockConfig.java
 D:\SummaryApp\src\test\java\com\example\documentsummary\text\DefaultContentMetricsCalculatorTest.java
