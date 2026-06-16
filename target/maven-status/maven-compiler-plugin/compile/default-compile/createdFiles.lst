@@ -116,7 +116,6 @@ com\example\documentsummary\config\OutboxProperties$Publisher.class
 com\example\documentsummary\storage\exception\TemporaryStorageUnavailableException.class
 com\example\documentsummary\api\mapper\JobStatusResponseMapper.class
 com\example\documentsummary\application\SummaryJobSubmissionService.class
-com\example\documentsummary\ai\model\TokenEstimate.class
 com\example\documentsummary\text\MinimumContentDecision.class
 com\example\documentsummary\processing\SummarizationJobProcessor.class
 com\example\documentsummary\application\SubmitDocumentSummaryCommand.class

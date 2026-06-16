@@ -1,6 +1,5 @@
 D:\SummaryApp\src\main\java\com\example\documentsummary\ai\model\AiProvider.java
 D:\SummaryApp\src\main\java\com\example\documentsummary\ai\model\AiSummaryMode.java
-D:\SummaryApp\src\main\java\com\example\documentsummary\ai\model\TokenEstimate.java
 D:\SummaryApp\src\main\java\com\example\documentsummary\api\DocumentSummarizationController.java
 D:\SummaryApp\src\main\java\com\example\documentsummary\api\dto\ApiErrorResponse.java
 D:\SummaryApp\src\main\java\com\example\documentsummary\api\dto\CreateSummaryResponse.java

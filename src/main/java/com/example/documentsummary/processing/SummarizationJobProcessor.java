@@ -1,6 +1,6 @@
 package com.example.documentsummary.processing;
 
-import com.example.documentsummary.ai.model.TokenEstimate;
+import com.example.documentsummary.processing.token.TokenEstimate;
 import com.example.documentsummary.chunking.DocumentChunker;
 import com.example.documentsummary.chunking.exception.DocumentTooLargeForChunkingException;
 import com.example.documentsummary.chunking.model.ChunkingPlan;
@@ -285,8 +285,7 @@ public class SummarizationJobProcessor {
     ) {
         deadline.checkNotExpired();
 
-        com.example.documentsummary.processing.token.TokenEstimate processingTokenEstimate =
-                tokenEstimator.estimate(normalizedText.value());
+        TokenEstimate processingTokenEstimate = tokenEstimator.estimate(normalizedText.value());
 
         ProcessingLimitDecision limitDecision = processingLimitPolicy.evaluate(
                 new ProcessingLimitInput(
@@ -318,19 +317,31 @@ public class SummarizationJobProcessor {
                 processingLimitProperties.maxAiCallsPerJob()
         );
 
-        ChunkingResult chunkingResult = documentChunker.chunk(normalizedText.value(), chunkingPlan);
+        try {
+            ChunkingResult chunkingResult = documentChunker.chunk(normalizedText.value(), chunkingPlan);
 
-        deadline.checkNotExpired();
+            deadline.checkNotExpired();
 
-        markTerminalFailure(
-                jobId,
-                SummaryJobErrorCode.AI_PROCESSING_FAILED,
-                AI_NOT_IMPLEMENTED_MESSAGE,
-                metrics,
-                processingTokenEstimate,
-                chunkingResult.chunks().size(),
-                chunkingResult.estimatedAiCallCount()
-        );
+            markTerminalFailure(
+                    jobId,
+                    SummaryJobErrorCode.AI_PROCESSING_FAILED,
+                    AI_NOT_IMPLEMENTED_MESSAGE,
+                    metrics,
+                    processingTokenEstimate,
+                    chunkingResult.chunks().size(),
+                    chunkingResult.estimatedAiCallCount()
+            );
+        } catch (DocumentTooLargeForChunkingException e) {
+            markTerminalFailure(
+                    jobId,
+                    SummaryJobErrorCode.DOCUMENT_TOO_LARGE_TO_PROCESS,
+                    DOCUMENT_TOO_LARGE_MESSAGE,
+                    metrics,
+                    processingTokenEstimate,
+                    null,
+                    null
+            );
+        }
     }
 
     private void markTerminalFailure(
@@ -338,22 +349,21 @@ public class SummarizationJobProcessor {
             SummaryJobErrorCode errorCode,
             String safeMessage,
             ContentMetrics metrics,
-            com.example.documentsummary.processing.token.TokenEstimate processingTokenEstimate,
+            TokenEstimate tokenEstimate,
             Integer chunkCount,
             Integer aiCallCount
     ) {
-        TokenEstimate tokenEstimate = null;
-        if (processingTokenEstimate != null) {
-            tokenEstimate = new TokenEstimate(processingTokenEstimate.estimatedInputTokens());
-        } else if (metrics != null) {
-            tokenEstimate = new TokenEstimate(metrics.estimatedTokens());
+        TokenEstimate estimateToStore = tokenEstimate;
+
+        if (estimateToStore == null && metrics != null) {
+            estimateToStore = new TokenEstimate(metrics.estimatedTokens());
         }
 
         summaryJobService.markFailed(jobId, new FailJobCommand(
                 errorCode,
                 safeMessage,
                 metrics,
-                tokenEstimate,
+                estimateToStore,
                 chunkCount,
                 aiCallCount,
                 null,

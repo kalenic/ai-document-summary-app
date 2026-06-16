@@ -2,7 +2,7 @@ package com.example.documentsummary.job;
 
 import com.example.documentsummary.ai.model.AiProvider;
 import com.example.documentsummary.ai.model.AiSummaryMode;
-import com.example.documentsummary.ai.model.TokenEstimate;
+import com.example.documentsummary.processing.token.TokenEstimate;
 import com.example.documentsummary.job.command.CompleteSummaryCommand;
 import com.example.documentsummary.job.command.CreateSummaryJobCommand;
 import com.example.documentsummary.job.command.FailJobCommand;

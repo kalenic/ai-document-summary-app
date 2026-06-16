@@ -279,6 +279,8 @@ class SummarizationJobProcessorTest {
         assertThat(commandCaptor.getValue().errorCode()).isEqualTo(SummaryJobErrorCode.DOCUMENT_TOO_LARGE_TO_PROCESS);
         assertThat(commandCaptor.getValue().safeErrorMessage())
                 .isEqualTo("The document is too large to process with the current limits.");
+        assertThat(commandCaptor.getValue().contentMetrics()).isEqualTo(metrics);
+        assertThat(commandCaptor.getValue().tokenEstimate().estimatedInputTokens()).isEqualTo(100);
     }
 
     @Test
@@ -302,6 +304,10 @@ class SummarizationJobProcessorTest {
         ArgumentCaptor<FailJobCommand> commandCaptor = ArgumentCaptor.forClass(FailJobCommand.class);
         verify(summaryJobService).markFailed(eq(jobId), commandCaptor.capture());
         assertThat(commandCaptor.getValue().errorCode()).isEqualTo(SummaryJobErrorCode.DOCUMENT_TOO_LARGE_TO_PROCESS);
+        assertThat(commandCaptor.getValue().contentMetrics()).isEqualTo(metrics);
+        assertThat(commandCaptor.getValue().tokenEstimate().estimatedInputTokens()).isEqualTo(100);
+        assertThat(commandCaptor.getValue().chunkCount()).isNull();
+        assertThat(commandCaptor.getValue().aiCallCount()).isNull();
     }
 
     @Test
