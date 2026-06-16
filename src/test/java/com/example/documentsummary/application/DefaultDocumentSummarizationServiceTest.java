@@ -169,7 +169,7 @@ class DefaultDocumentSummarizationServiceTest {
         when(uploadRequestValidator.validate(file))
                 .thenReturn(new UploadRequestValidator.UploadValidation("doc.txt", "text/plain", 5));
         when(temporaryFileStorage.store(any(), any()))
-                .thenThrow(new IllegalStateException("disk full"));
+                .thenThrow(new TemporaryStorageUnavailableException("disk full"));
 
         assertThatThrownBy(() -> service.submitForSummary(new SubmitDocumentSummaryCommand(file, null)))
                 .isInstanceOf(TemporaryStorageUnavailableException.class);

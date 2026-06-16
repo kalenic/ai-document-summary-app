@@ -5,6 +5,7 @@ import com.example.documentsummary.storage.ProcessingInputFile;
 import com.example.documentsummary.storage.StoredTemporaryFile;
 import com.example.documentsummary.storage.TemporaryFileStorage;
 import com.example.documentsummary.storage.exception.InputFileMissingException;
+import com.example.documentsummary.storage.exception.TemporaryStorageUnavailableException;
 import org.springframework.stereotype.Component;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -45,7 +46,7 @@ public class LocalTemporaryFileStorage implements TemporaryFileStorage {
                 Files.copy(in, target, StandardCopyOption.REPLACE_EXISTING);
             }
         } catch (IOException e) {
-            throw new IllegalStateException("Temporary storage unavailable", e);
+            throw new TemporaryStorageUnavailableException("Temporary storage unavailable", e);
         }
 
         return new StoredTemporaryFile(LOCAL_BUCKET, key, expiresAt);
@@ -65,7 +66,7 @@ public class LocalTemporaryFileStorage implements TemporaryFileStorage {
             Files.copy(source, working, StandardCopyOption.REPLACE_EXISTING);
             return new ProcessingInputFile(working, bucket, key);
         } catch (IOException e) {
-            throw new IllegalStateException("Could not prepare input file for processing", e);
+            throw new TemporaryStorageUnavailableException("Could not prepare input file for processing", e);
         }
     }
 
@@ -75,7 +76,7 @@ public class LocalTemporaryFileStorage implements TemporaryFileStorage {
         try {
             Files.deleteIfExists(target);
         } catch (IOException e) {
-            throw new IllegalStateException("Could not delete durable temporary file", e);
+            throw new TemporaryStorageUnavailableException("Could not delete durable temporary file", e);
         }
     }
 

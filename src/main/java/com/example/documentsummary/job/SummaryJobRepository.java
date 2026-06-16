@@ -43,7 +43,7 @@ public interface SummaryJobRepository extends JpaRepository<SummaryJob, UUID> {
 
             summary_text = :summaryText,
 
-            extracted_character_count = :meaningfulCharacterCount,
+            extracted_character_count = :characterCount,
             extracted_word_count = :wordCount,
 
             estimated_input_tokens = :estimatedInputTokens,
@@ -70,7 +70,7 @@ public interface SummaryJobRepository extends JpaRepository<SummaryJob, UUID> {
     int markCompletedWithSummary(
             @Param("jobId") UUID jobId,
             @Param("summaryText") String summaryText,
-            @Param("meaningfulCharacterCount") Integer meaningfulCharacterCount,
+            @Param("characterCount") Integer characterCount,
             @Param("wordCount") Integer wordCount,
             @Param("estimatedInputTokens") Integer estimatedInputTokens,
             @Param("estimatedOutputTokens") Integer estimatedOutputTokens,
@@ -93,7 +93,7 @@ public interface SummaryJobRepository extends JpaRepository<SummaryJob, UUID> {
 
             summary_text = NULL,
 
-            extracted_character_count = :meaningfulCharacterCount,
+            extracted_character_count = :characterCount,
             extracted_word_count = :wordCount,
             estimated_input_tokens = :estimatedInputTokens,
 
@@ -120,7 +120,7 @@ public interface SummaryJobRepository extends JpaRepository<SummaryJob, UUID> {
     int markCompletedWithoutSummary(
             @Param("jobId") UUID jobId,
             @Param("resultType") String resultType,
-            @Param("meaningfulCharacterCount") Integer meaningfulCharacterCount,
+            @Param("characterCount") Integer characterCount,
             @Param("wordCount") Integer wordCount,
             @Param("estimatedInputTokens") Integer estimatedInputTokens,
             @Param("now") Instant now,
@@ -138,7 +138,7 @@ public interface SummaryJobRepository extends JpaRepository<SummaryJob, UUID> {
 
             summary_text = NULL,
 
-            extracted_character_count = :meaningfulCharacterCount,
+            extracted_character_count = :characterCount,
             extracted_word_count = :wordCount,
             estimated_input_tokens = :estimatedInputTokens,
             estimated_output_tokens = NULL,
@@ -165,7 +165,7 @@ public interface SummaryJobRepository extends JpaRepository<SummaryJob, UUID> {
             @Param("jobId") UUID jobId,
             @Param("errorCode") String errorCode,
             @Param("errorMessage") String errorMessage,
-            @Param("meaningfulCharacterCount") Integer meaningfulCharacterCount,
+            @Param("characterCount") Integer characterCount,
             @Param("wordCount") Integer wordCount,
             @Param("estimatedInputTokens") Integer estimatedInputTokens,
             @Param("chunkCount") Integer chunkCount,

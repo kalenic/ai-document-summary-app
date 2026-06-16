@@ -67,4 +67,15 @@ class TikaDocumentTypeDetectorTest {
 
         assertThat(detected.documentType()).isEqualTo(DocumentType.UNKNOWN);
     }
+
+    @Test
+    void detectsTxtFromDeclaredContentTypeWhenFilenameIsNull() throws IOException {
+        Path file = tempDir.resolve("input");
+        Files.write(file, new byte[] {0x01, 0x02, 0x03});
+
+        DetectedDocumentType detected = detector.detect(file, null, "text/plain");
+
+        assertThat(detected.documentType()).isEqualTo(DocumentType.TXT);
+        assertThat(detected.detectedContentType()).isEqualTo("text/plain");
+    }
 }

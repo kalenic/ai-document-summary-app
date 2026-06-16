@@ -18,11 +18,19 @@ public class TikaDocumentTypeDetector implements DocumentTypeDetector {
             ".png", ".jpg", ".jpeg", ".gif", ".bmp", ".webp", ".tif", ".tiff"
     );
 
-    private final Tika tika = new Tika();
+    private final Tika tika;
+
+    public TikaDocumentTypeDetector() {
+        this(new Tika());
+    }
+
+    TikaDocumentTypeDetector(Tika tika) {
+        this.tika = tika;
+    }
 
     @Override
     public DetectedDocumentType detect(Path filePath, String originalFilename, String declaredContentType) {
-        String detectedContentType = detectContentType(filePath, originalFilename, declaredContentType);
+        String detectedContentType = detectContentTypeWithTika(filePath, originalFilename);
         DocumentType documentType = mapContentType(detectedContentType);
 
         if (documentType == DocumentType.UNKNOWN) {
@@ -33,16 +41,23 @@ public class TikaDocumentTypeDetector implements DocumentTypeDetector {
             }
         }
 
+        if (documentType == DocumentType.UNKNOWN
+                && declaredContentType != null
+                && !declaredContentType.isBlank()) {
+            DocumentType declaredType = mapContentType(declaredContentType);
+            if (declaredType != DocumentType.UNKNOWN) {
+                documentType = declaredType;
+                detectedContentType = declaredContentType;
+            }
+        }
+
         return new DetectedDocumentType(documentType, detectedContentType);
     }
 
-    private String detectContentType(Path filePath, String originalFilename, String declaredContentType) {
+    private String detectContentTypeWithTika(Path filePath, String originalFilename) {
         try (InputStream inputStream = Files.newInputStream(filePath)) {
             return tika.detect(inputStream, originalFilename);
-        } catch (IOException ignored) {
-            if (declaredContentType != null && !declaredContentType.isBlank()) {
-                return declaredContentType;
-            }
+        } catch (IOException e) {
             return "application/octet-stream";
         }
     }
