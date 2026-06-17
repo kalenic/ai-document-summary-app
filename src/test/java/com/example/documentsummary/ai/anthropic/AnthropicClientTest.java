@@ -11,52 +11,61 @@ import com.example.documentsummary.ai.model.AiSummaryMode;
 import com.example.documentsummary.ai.plan.AiProcessingPlan;
 import com.example.documentsummary.ai.profile.AiProfile;
 import com.example.documentsummary.ai.prompt.AiPrompt;
+import com.example.documentsummary.ai.support.MockRestClientFactory;
 import com.example.documentsummary.chunking.model.ChunkingPlan;
 import com.example.documentsummary.config.AiProperties;
 import com.example.documentsummary.job.model.AiSelectionType;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.core.io.buffer.DataBufferUtils;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.MediaType;
-import org.springframework.mock.http.client.reactive.MockClientHttpRequest;
-import org.springframework.web.reactive.function.client.ClientRequest;
-import org.springframework.web.reactive.function.client.ClientResponse;
-import org.springframework.web.reactive.function.client.ExchangeFunction;
-import org.springframework.web.reactive.function.client.ExchangeStrategies;
-import org.springframework.web.reactive.function.client.WebClient;
-import reactor.core.publisher.Mono;
+import org.springframework.mock.http.client.MockClientHttpRequest;
+import org.springframework.test.web.client.MockRestServiceServer;
+import org.springframework.web.client.RestClient;
 
 import java.net.URI;
-import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.List;
-import java.util.concurrent.atomic.AtomicReference;
-import java.util.function.Supplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.content;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.header;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
 class AnthropicClientTest {
 
+    private static final String MESSAGES_URL = "http://localhost:9999/v1/messages";
+
     private final ObjectMapper objectMapper = new ObjectMapper();
     private final AnthropicRequestMapper requestMapper = new AnthropicRequestMapper();
-    private CapturingExchange capturingExchange;
+    private MockRestServiceServer server;
     private AnthropicClient client;
 
     @BeforeEach
     void setUp() {
-        capturingExchange = new CapturingExchange();
+        RestClient.Builder builder = RestClient.builder();
+        server = MockRestServiceServer.bindTo(builder).build();
         client = new AnthropicClient(
-                WebClient.builder().exchangeFunction(capturingExchange),
+                builder,
+                new MockRestClientFactory(),
                 anthropicEnabledProperties(),
                 requestMapper,
                 objectMapper
         );
+    }
+
+    @AfterEach
+    void verifyServer() {
+        server.verify();
     }
 
     @Test
@@ -69,63 +78,64 @@ class AnthropicClientTest {
 
     @Test
     void sendsRequestToMessagesEndpoint() {
-        capturingExchange.responseSupplier = () -> successResponse("summary", 10, 5);
+        stubSuccess("summary", 10, 5);
 
         client.summarize(summarizationRequest());
-
-        assertThat(capturingExchange.capturedRequest.method()).isEqualTo(HttpMethod.POST);
-        assertThat(capturingExchange.capturedRequest.url().getPath()).isEqualTo("/v1/messages");
     }
 
     @Test
     void sendsXApiKeyHeader() {
-        capturingExchange.responseSupplier = () -> successResponse("summary", 10, 5);
+        server.expect(requestTo(MESSAGES_URL))
+                .andExpect(method(HttpMethod.POST))
+                .andExpect(header("x-api-key", "test-key"))
+                .andRespond(withSuccess(successJson("summary", 10, 5), MediaType.APPLICATION_JSON));
 
         client.summarize(summarizationRequest());
-
-        assertThat(capturingExchange.capturedRequest.headers().getFirst("x-api-key"))
-                .isEqualTo("test-key");
     }
 
     @Test
     void sendsAnthropicVersionHeader() {
-        capturingExchange.responseSupplier = () -> successResponse("summary", 10, 5);
+        server.expect(requestTo(MESSAGES_URL))
+                .andExpect(method(HttpMethod.POST))
+                .andExpect(header("anthropic-version", "2023-06-01"))
+                .andRespond(withSuccess(successJson("summary", 10, 5), MediaType.APPLICATION_JSON));
 
         client.summarize(summarizationRequest());
-
-        assertThat(capturingExchange.capturedRequest.headers().getFirst("anthropic-version"))
-                .isEqualTo("2023-06-01");
     }
 
     @Test
     void sendsJsonContentType() {
-        capturingExchange.responseSupplier = () -> successResponse("summary", 10, 5);
+        server.expect(requestTo(MESSAGES_URL))
+                .andExpect(method(HttpMethod.POST))
+                .andExpect(content().contentType(MediaType.APPLICATION_JSON))
+                .andRespond(withSuccess(successJson("summary", 10, 5), MediaType.APPLICATION_JSON));
 
         client.summarize(summarizationRequest());
-
-        assertThat(capturingExchange.capturedRequest.headers().getContentType())
-                .isEqualTo(MediaType.APPLICATION_JSON);
     }
 
     @Test
     void requestBodyContainsModelSystemMessagesAndMaxTokens() throws Exception {
-        capturingExchange.responseSupplier = () -> successResponse("summary", 10, 5);
+        server.expect(requestTo(MESSAGES_URL))
+                .andExpect(method(HttpMethod.POST))
+                .andExpect(request -> {
+                    String body = ((MockClientHttpRequest) request).getBodyAsString();
+                    var json = objectMapper.readTree(body);
+                    assertThat(json.get("model").asText()).isEqualTo("claude-3-5-sonnet");
+                    assertThat(json.get("system").asText()).isEqualTo("system instruction");
+                    assertThat(json.get("max_tokens").asInt()).isEqualTo(2000);
+                    assertThat(json.get("messages")).hasSize(1);
+                    assertThat(json.get("messages").get(0).get("role").asText()).isEqualTo("user");
+                    assertThat(json.get("messages").get(0).get("content").asText())
+                            .isEqualTo("user instruction\n\nsource text");
+                })
+                .andRespond(withSuccess(successJson("summary", 10, 5), MediaType.APPLICATION_JSON));
 
         client.summarize(summarizationRequest());
-
-        var body = objectMapper.readTree(capturingExchange.capturedBody);
-        assertThat(body.get("model").asText()).isEqualTo("claude-3-5-sonnet");
-        assertThat(body.get("system").asText()).isEqualTo("system instruction");
-        assertThat(body.get("max_tokens").asInt()).isEqualTo(2000);
-        assertThat(body.get("messages")).hasSize(1);
-        assertThat(body.get("messages").get(0).get("role").asText()).isEqualTo("user");
-        assertThat(body.get("messages").get(0).get("content").asText())
-                .isEqualTo("user instruction\n\nsource text");
     }
 
     @Test
     void mapsSuccessfulResponseToAiSummarizationResponse() {
-        capturingExchange.responseSupplier = () -> successResponse("final summary", 100, 20);
+        stubSuccess("final summary", 100, 20);
 
         AiSummarizationResponse response = client.summarize(summarizationRequest());
 
@@ -137,9 +147,9 @@ class AnthropicClientTest {
 
     @Test
     void joinsMultipleTextContentBlocks() {
-        capturingExchange.responseSupplier = () -> ClientResponse.create(HttpStatus.OK)
-                .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
-                .body("""
+        server.expect(requestTo(MESSAGES_URL))
+                .andExpect(method(HttpMethod.POST))
+                .andRespond(withSuccess("""
                         {
                           "content": [
                             {"type": "text", "text": "part one"},
@@ -147,8 +157,7 @@ class AnthropicClientTest {
                           ],
                           "usage": {"input_tokens": 10, "output_tokens": 5}
                         }
-                        """)
-                .build();
+                        """, MediaType.APPLICATION_JSON));
 
         AiSummarizationResponse response = client.summarize(summarizationRequest());
 
@@ -157,9 +166,9 @@ class AnthropicClientTest {
 
     @Test
     void ignoresNonTextContentBlocks() {
-        capturingExchange.responseSupplier = () -> ClientResponse.create(HttpStatus.OK)
-                .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
-                .body("""
+        server.expect(requestTo(MESSAGES_URL))
+                .andExpect(method(HttpMethod.POST))
+                .andRespond(withSuccess("""
                         {
                           "content": [
                             {"type": "image", "text": "ignored"},
@@ -167,8 +176,7 @@ class AnthropicClientTest {
                           ],
                           "usage": {"input_tokens": 10, "output_tokens": 5}
                         }
-                        """)
-                .build();
+                        """, MediaType.APPLICATION_JSON));
 
         AiSummarizationResponse response = client.summarize(summarizationRequest());
 
@@ -177,10 +185,11 @@ class AnthropicClientTest {
 
     @Test
     void maps429ToAiClientRateLimitException() {
-        capturingExchange.responseSupplier = () -> errorResponse(
-                HttpStatus.TOO_MANY_REQUESTS,
-                "{\"error\":{\"message\":\"rate limited\"}}"
-        );
+        server.expect(requestTo(MESSAGES_URL))
+                .andExpect(method(HttpMethod.POST))
+                .andRespond(withStatus(HttpStatus.TOO_MANY_REQUESTS)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .body("{\"error\":{\"message\":\"rate limited\"}}"));
 
         assertThatThrownBy(() -> client.summarize(summarizationRequest()))
                 .isInstanceOf(AiClientRateLimitException.class)
@@ -189,10 +198,11 @@ class AnthropicClientTest {
 
     @Test
     void maps529ToAiClientUnavailableException() {
-        capturingExchange.responseSupplier = () -> errorResponse(
-                HttpStatusCode.valueOf(529),
-                "{\"error\":{\"message\":\"overloaded\"}}"
-        );
+        server.expect(requestTo(MESSAGES_URL))
+                .andExpect(method(HttpMethod.POST))
+                .andRespond(withStatus(HttpStatusCode.valueOf(529))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .body("{\"error\":{\"message\":\"overloaded\"}}"));
 
         assertThatThrownBy(() -> client.summarize(summarizationRequest()))
                 .isInstanceOf(AiClientUnavailableException.class)
@@ -201,10 +211,11 @@ class AnthropicClientTest {
 
     @Test
     void maps504ToAiClientUnavailableException() {
-        capturingExchange.responseSupplier = () -> errorResponse(
-                HttpStatus.GATEWAY_TIMEOUT,
-                "{\"error\":{\"message\":\"timeout\"}}"
-        );
+        server.expect(requestTo(MESSAGES_URL))
+                .andExpect(method(HttpMethod.POST))
+                .andRespond(withStatus(HttpStatus.GATEWAY_TIMEOUT)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .body("{\"error\":{\"message\":\"timeout\"}}"));
 
         assertThatThrownBy(() -> client.summarize(summarizationRequest()))
                 .isInstanceOf(AiClientUnavailableException.class)
@@ -213,10 +224,11 @@ class AnthropicClientTest {
 
     @Test
     void maps5xxToAiClientUnavailableException() {
-        capturingExchange.responseSupplier = () -> errorResponse(
-                HttpStatus.INTERNAL_SERVER_ERROR,
-                "{\"error\":{\"message\":\"server error\"}}"
-        );
+        server.expect(requestTo(MESSAGES_URL))
+                .andExpect(method(HttpMethod.POST))
+                .andRespond(withStatus(HttpStatus.INTERNAL_SERVER_ERROR)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .body("{\"error\":{\"message\":\"server error\"}}"));
 
         assertThatThrownBy(() -> client.summarize(summarizationRequest()))
                 .isInstanceOf(AiClientUnavailableException.class)
@@ -225,10 +237,11 @@ class AnthropicClientTest {
 
     @Test
     void mapsOther4xxToAiGenerationException() {
-        capturingExchange.responseSupplier = () -> errorResponse(
-                HttpStatus.BAD_REQUEST,
-                "{\"error\":{\"message\":\"bad request\"}}"
-        );
+        server.expect(requestTo(MESSAGES_URL))
+                .andExpect(method(HttpMethod.POST))
+                .andRespond(withStatus(HttpStatus.BAD_REQUEST)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .body("{\"error\":{\"message\":\"bad request\"}}"));
 
         assertThatThrownBy(() -> client.summarize(summarizationRequest()))
                 .isInstanceOf(AiGenerationException.class)
@@ -237,7 +250,7 @@ class AnthropicClientTest {
 
     @Test
     void blankOutputTextMapsToAiGenerationException() {
-        capturingExchange.responseSupplier = () -> successResponse("  ", 10, 5);
+        stubSuccess("  ", 10, 5);
 
         assertThatThrownBy(() -> client.summarize(summarizationRequest()))
                 .isInstanceOf(AiGenerationException.class)
@@ -246,16 +259,15 @@ class AnthropicClientTest {
 
     @Test
     void missingUsageMapsToZeroTokenUsage() {
-        capturingExchange.responseSupplier = () -> ClientResponse.create(HttpStatus.OK)
-                .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
-                .body("""
+        server.expect(requestTo(MESSAGES_URL))
+                .andExpect(method(HttpMethod.POST))
+                .andRespond(withSuccess("""
                         {
                           "content": [
                             {"type": "text", "text": "summary"}
                           ]
                         }
-                        """)
-                .build();
+                        """, MediaType.APPLICATION_JSON));
 
         AiSummarizationResponse response = client.summarize(summarizationRequest());
 
@@ -264,8 +276,14 @@ class AnthropicClientTest {
         assertThat(response.tokenUsage().totalTokens()).isZero();
     }
 
-    private static ClientResponse successResponse(String outputText, int input, int output) {
-        String json = """
+    private void stubSuccess(String outputText, int input, int output) {
+        server.expect(requestTo(MESSAGES_URL))
+                .andExpect(method(HttpMethod.POST))
+                .andRespond(withSuccess(successJson(outputText, input, output), MediaType.APPLICATION_JSON));
+    }
+
+    private static String successJson(String outputText, int input, int output) {
+        return """
                 {
                   "content": [
                     {"type": "text", "text": "%s"}
@@ -276,17 +294,6 @@ class AnthropicClientTest {
                   }
                 }
                 """.formatted(outputText, input, output);
-        return ClientResponse.create(HttpStatus.OK)
-                .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
-                .body(json)
-                .build();
-    }
-
-    private static ClientResponse errorResponse(HttpStatusCode status, String body) {
-        return ClientResponse.create(status)
-                .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
-                .body(body)
-                .build();
     }
 
     private static AiSummarizationRequest summarizationRequest() {
@@ -339,32 +346,5 @@ class AnthropicClientTest {
                 new AiProperties.ModeSelection(50_000, 150_000),
                 List.of()
         );
-    }
-
-    private static final class CapturingExchange implements ExchangeFunction {
-        private final AtomicReference<ClientRequest> capturedRequestRef = new AtomicReference<>();
-        private final AtomicReference<String> capturedBodyRef = new AtomicReference<>("");
-        private Supplier<ClientResponse> responseSupplier = () -> successResponse("summary", 1, 1);
-
-        private ClientRequest capturedRequest;
-        private String capturedBody;
-
-        @Override
-        public Mono<ClientResponse> exchange(ClientRequest request) {
-            capturedRequest = request;
-            capturedRequestRef.set(request);
-            MockClientHttpRequest mockRequest = new MockClientHttpRequest(request.method(), request.url());
-            mockRequest.setWriteHandler(bodyFlux -> DataBufferUtils.join(bodyFlux)
-                    .doOnNext(dataBuffer -> {
-                        byte[] bytes = new byte[dataBuffer.readableByteCount()];
-                        dataBuffer.read(bytes);
-                        DataBufferUtils.release(dataBuffer);
-                        capturedBody = new String(bytes, StandardCharsets.UTF_8);
-                        capturedBodyRef.set(capturedBody);
-                    })
-                    .then());
-            return request.writeTo(mockRequest, ExchangeStrategies.withDefaults())
-                    .then(Mono.fromSupplier(() -> responseSupplier.get()));
-        }
     }
 }

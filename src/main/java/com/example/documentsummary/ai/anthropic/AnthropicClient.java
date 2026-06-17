@@ -14,18 +14,18 @@ import com.example.documentsummary.ai.exception.AiClientException;
 import com.example.documentsummary.ai.exception.AiClientRateLimitException;
 import com.example.documentsummary.ai.exception.AiClientUnavailableException;
 import com.example.documentsummary.ai.exception.AiGenerationException;
+import com.example.documentsummary.ai.http.RestClientFactory;
 import com.example.documentsummary.ai.model.AiProvider;
 import com.example.documentsummary.config.AiProperties;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.HttpHeaders;
-import org.springframework.http.HttpStatusCode;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
-import org.springframework.web.reactive.function.client.ClientResponse;
-import org.springframework.web.reactive.function.client.WebClient;
-import reactor.core.publisher.Mono;
+import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientResponseException;
 
+import java.util.Map;
 import java.util.Objects;
 import java.util.stream.Collectors;
 
@@ -39,18 +39,21 @@ public class AnthropicClient implements AiClient {
 
     private static final String MESSAGES_PATH = "/v1/messages";
 
-    private final WebClient webClient;
+    private final RestClient restClient;
     private final AiProperties.Anthropic properties;
     private final AnthropicRequestMapper requestMapper;
     private final ObjectMapper objectMapper;
 
     public AnthropicClient(
-            WebClient.Builder webClientBuilder,
+            RestClient.Builder restClientBuilder,
+            RestClientFactory restClientFactory,
             AiProperties aiProperties,
             AnthropicRequestMapper requestMapper,
             ObjectMapper objectMapper
     ) {
-        Objects.requireNonNull(webClientBuilder, "webClientBuilder must not be null");
+        Objects.requireNonNull(restClientBuilder, "restClientBuilder must not be null");
+        RestClientFactory nonNullRestClientFactory =
+                Objects.requireNonNull(restClientFactory, "restClientFactory must not be null");
         AiProperties nonNullAiProperties = Objects.requireNonNull(aiProperties, "aiProperties must not be null");
 
         this.properties = Objects.requireNonNull(
@@ -63,12 +66,16 @@ public class AnthropicClient implements AiClient {
 
         validateProperties(this.properties);
 
-        this.webClient = webClientBuilder
-                .baseUrl(this.properties.baseUrl().toString())
-                .defaultHeader("x-api-key", this.properties.apiKey())
-                .defaultHeader("anthropic-version", this.properties.anthropicVersion())
-                .defaultHeader(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
-                .build();
+        this.restClient = nonNullRestClientFactory.create(
+                restClientBuilder,
+                this.properties.baseUrl(),
+                this.properties.timeout(),
+                Map.of(
+                        "x-api-key", this.properties.apiKey(),
+                        "anthropic-version", this.properties.anthropicVersion(),
+                        HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE
+                )
+        );
     }
 
     @Override
@@ -81,34 +88,21 @@ public class AnthropicClient implements AiClient {
         AiSummarizationRequest nonNullRequest =
                 Objects.requireNonNull(request, "request must not be null");
 
-        AnthropicMessagesRequest anthropicRequest = requestMapper.toAnthropicRequest(nonNullRequest);
+        AnthropicMessagesRequest anthropicRequest = Objects.requireNonNull(
+                requestMapper.toAnthropicRequest(nonNullRequest),
+                "anthropicRequest must not be null"
+        );
 
         try {
-            AnthropicMessagesResponse response = webClient.post()
+            AnthropicMessagesResponse response = restClient.post()
                     .uri(MESSAGES_PATH)
-                    .bodyValue(anthropicRequest)
+                    .body(anthropicRequest)
                     .retrieve()
-                    .onStatus(
-                            status -> status.value() == 429,
-                            clientResponse -> mapError(clientResponse, AiClientRateLimitException.class)
-                    )
-                    .onStatus(
-                            status -> status.value() == 529 || status.value() == 504,
-                            clientResponse -> mapError(clientResponse, AiClientUnavailableException.class)
-                    )
-                    .onStatus(
-                            HttpStatusCode::is5xxServerError,
-                            clientResponse -> mapError(clientResponse, AiClientUnavailableException.class)
-                    )
-                    .onStatus(
-                            HttpStatusCode::is4xxClientError,
-                            clientResponse -> mapError(clientResponse, AiGenerationException.class)
-                    )
-                    .bodyToMono(AnthropicMessagesResponse.class)
-                    .timeout(this.properties.timeout())
-                    .block();
+                    .body(AnthropicMessagesResponse.class);
 
             return mapResponse(response);
+        } catch (RestClientResponseException ex) {
+            throw mapHttpException(ex);
         } catch (AiClientException ex) {
             throw ex;
         } catch (Exception ex) {
@@ -155,30 +149,28 @@ public class AnthropicClient implements AiClient {
                 .trim();
     }
 
-    private Mono<? extends Throwable> mapError(
-            ClientResponse clientResponse,
-            Class<? extends AiClientException> exceptionType
-    ) {
-        return clientResponse.bodyToMono(String.class)
-                .defaultIfEmpty("")
-                .flatMap(body -> Mono.error(createException(exceptionType, body)));
-    }
-
-    private AiClientException createException(
-            Class<? extends AiClientException> exceptionType,
-            String body
-    ) {
+    private AiClientException mapHttpException(RestClientResponseException ex) {
+        int statusCode = ex.getStatusCode().value();
+        String body = ex.getResponseBodyAsString();
         String safeMessage = extractSafeErrorMessage(body);
 
-        if (exceptionType == AiClientRateLimitException.class) {
+        if (statusCode == 429) {
             return new AiClientRateLimitException(safeMessage);
         }
 
-        if (exceptionType == AiClientUnavailableException.class) {
+        if (statusCode == 529 || statusCode == 504) {
             return new AiClientUnavailableException(safeMessage);
         }
 
-        return new AiGenerationException(safeMessage);
+        if (statusCode >= 500) {
+            return new AiClientUnavailableException(safeMessage);
+        }
+
+        if (statusCode >= 400) {
+            return new AiGenerationException(safeMessage);
+        }
+
+        return new AiGenerationException("Anthropic request failed");
     }
 
     private String extractSafeErrorMessage(String body) {

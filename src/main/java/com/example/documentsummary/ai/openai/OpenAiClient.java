@@ -8,6 +8,7 @@ import com.example.documentsummary.ai.exception.AiClientException;
 import com.example.documentsummary.ai.exception.AiClientRateLimitException;
 import com.example.documentsummary.ai.exception.AiClientUnavailableException;
 import com.example.documentsummary.ai.exception.AiGenerationException;
+import com.example.documentsummary.ai.http.RestClientFactory;
 import com.example.documentsummary.ai.model.AiProvider;
 import com.example.documentsummary.ai.openai.model.OpenAiError;
 import com.example.documentsummary.ai.openai.model.OpenAiErrorResponse;
@@ -18,13 +19,12 @@ import com.example.documentsummary.config.AiProperties;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.HttpHeaders;
-import org.springframework.http.HttpStatusCode;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
-import org.springframework.web.reactive.function.client.ClientResponse;
-import org.springframework.web.reactive.function.client.WebClient;
-import reactor.core.publisher.Mono;
+import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientResponseException;
 
+import java.util.Map;
 import java.util.Objects;
 
 @Component
@@ -37,18 +37,21 @@ public class OpenAiClient implements AiClient {
 
     private static final String RESPONSES_PATH = "/v1/responses";
 
-    private final WebClient webClient;
+    private final RestClient restClient;
     private final AiProperties.OpenAi properties;
     private final OpenAiRequestMapper requestMapper;
     private final ObjectMapper objectMapper;
 
     public OpenAiClient(
-            WebClient.Builder webClientBuilder,
+            RestClient.Builder restClientBuilder,
+            RestClientFactory restClientFactory,
             AiProperties aiProperties,
             OpenAiRequestMapper requestMapper,
             ObjectMapper objectMapper
     ) {
-        Objects.requireNonNull(webClientBuilder, "webClientBuilder must not be null");
+        Objects.requireNonNull(restClientBuilder, "restClientBuilder must not be null");
+        RestClientFactory nonNullRestClientFactory =
+                Objects.requireNonNull(restClientFactory, "restClientFactory must not be null");
         AiProperties nonNullAiProperties = Objects.requireNonNull(aiProperties, "aiProperties must not be null");
 
         this.properties = Objects.requireNonNull(
@@ -61,11 +64,15 @@ public class OpenAiClient implements AiClient {
 
         validateProperties(this.properties);
 
-        this.webClient = webClientBuilder
-                .baseUrl(this.properties.baseUrl().toString())
-                .defaultHeader(HttpHeaders.AUTHORIZATION, "Bearer " + this.properties.apiKey())
-                .defaultHeader(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
-                .build();
+        this.restClient = nonNullRestClientFactory.create(
+                restClientBuilder,
+                this.properties.baseUrl(),
+                this.properties.timeout(),
+                Map.of(
+                        HttpHeaders.AUTHORIZATION, "Bearer " + this.properties.apiKey(),
+                        HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE
+                )
+        );
     }
 
     @Override
@@ -78,30 +85,21 @@ public class OpenAiClient implements AiClient {
         AiSummarizationRequest nonNullRequest =
                 Objects.requireNonNull(request, "request must not be null");
 
-        OpenAiResponsesRequest openAiRequest = requestMapper.toOpenAiRequest(nonNullRequest);
+        OpenAiResponsesRequest openAiRequest = Objects.requireNonNull(
+                requestMapper.toOpenAiRequest(nonNullRequest),
+                "openAiRequest must not be null"
+        );
 
         try {
-            OpenAiResponsesResponse response = webClient.post()
+            OpenAiResponsesResponse response = restClient.post()
                     .uri(RESPONSES_PATH)
-                    .bodyValue(openAiRequest)
+                    .body(openAiRequest)
                     .retrieve()
-                    .onStatus(
-                            status -> status.value() == 429,
-                            clientResponse -> mapError(clientResponse, AiClientRateLimitException.class)
-                    )
-                    .onStatus(
-                            HttpStatusCode::is5xxServerError,
-                            clientResponse -> mapError(clientResponse, AiClientUnavailableException.class)
-                    )
-                    .onStatus(
-                            HttpStatusCode::is4xxClientError,
-                            clientResponse -> mapError(clientResponse, AiGenerationException.class)
-                    )
-                    .bodyToMono(OpenAiResponsesResponse.class)
-                    .timeout(this.properties.timeout())
-                    .block();
+                    .body(OpenAiResponsesResponse.class);
 
             return mapResponse(response);
+        } catch (RestClientResponseException ex) {
+            throw mapHttpException(ex);
         } catch (AiClientException ex) {
             throw ex;
         } catch (Exception ex) {
@@ -137,30 +135,24 @@ public class OpenAiClient implements AiClient {
         return new AiSummarizationResponse(outputText, tokenUsage);
     }
 
-    private Mono<? extends Throwable> mapError(
-            ClientResponse clientResponse,
-            Class<? extends AiClientException> exceptionType
-    ) {
-        return clientResponse.bodyToMono(String.class)
-                .defaultIfEmpty("")
-                .flatMap(body -> Mono.error(createException(exceptionType, body)));
-    }
-
-    private AiClientException createException(
-            Class<? extends AiClientException> exceptionType,
-            String body
-    ) {
+    private AiClientException mapHttpException(RestClientResponseException ex) {
+        int statusCode = ex.getStatusCode().value();
+        String body = ex.getResponseBodyAsString();
         String safeMessage = extractSafeErrorMessage(body);
 
-        if (exceptionType == AiClientRateLimitException.class) {
+        if (statusCode == 429) {
             return new AiClientRateLimitException(safeMessage);
         }
 
-        if (exceptionType == AiClientUnavailableException.class) {
+        if (statusCode >= 500) {
             return new AiClientUnavailableException(safeMessage);
         }
 
-        return new AiGenerationException(safeMessage);
+        if (statusCode >= 400) {
+            return new AiGenerationException(safeMessage);
+        }
+
+        return new AiGenerationException("OpenAI request failed");
     }
 
     private String extractSafeErrorMessage(String body) {

@@ -1,5 +1,6 @@
 package com.example.documentsummary.ai.openai;
 
+import com.example.documentsummary.ai.http.RestClientFactory;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -7,7 +8,7 @@ import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
-import org.springframework.web.reactive.function.client.WebClient;
+import org.springframework.web.client.RestClient;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -61,7 +62,7 @@ class OpenAiClientConditionTest {
     }
 
     @Configuration
-    @Import({OpenAiClient.class, OpenAiRequestMapper.class})
+    @Import({OpenAiClient.class, OpenAiRequestMapper.class, RestClientFactory.class})
     @EnableConfigurationProperties(com.example.documentsummary.config.AiProperties.class)
     static class OpenAiClientConfiguration {
     }
@@ -74,8 +75,8 @@ class OpenAiClientConditionTest {
         }
 
         @Bean
-        WebClient.Builder webClientBuilder() {
-            return WebClient.builder();
+        RestClient.Builder restClientBuilder() {
+            return RestClient.builder();
         }
     }
 }
