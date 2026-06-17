@@ -1,5 +1,7 @@
 package com.example.documentsummary.job;
 
+import com.example.documentsummary.ai.client.model.AiTokenUsage;
+import com.example.documentsummary.ai.client.model.AiTokenUsageSource;
 import com.example.documentsummary.ai.model.AiProvider;
 import com.example.documentsummary.ai.model.AiSummaryMode;
 import com.example.documentsummary.processing.token.TokenEstimate;
@@ -108,6 +110,10 @@ class SummaryJobServiceIntegrationTest extends PostgresIntegrationTest {
         assertThat(storedJob.getExtractedWordCount()).isEqualTo(20);
         assertThat(storedJob.getEstimatedInputTokens()).isEqualTo(25);
         assertThat(storedJob.getEstimatedOutputTokens()).isEqualTo(50);
+        assertThat(storedJob.getAiInputTokens()).isEqualTo(100);
+        assertThat(storedJob.getAiOutputTokens()).isEqualTo(20);
+        assertThat(storedJob.getAiTotalTokens()).isEqualTo(130);
+        assertThat(storedJob.getAiTokenUsageSource()).isEqualTo(AiTokenUsageSource.PROVIDER_REPORTED);
         assertThat(storedJob.getChunkCount()).isEqualTo(1);
         assertThat(storedJob.getAiCallCount()).isEqualTo(1);
         assertThat(storedJob.getSelectedMode()).isEqualTo(AiSummaryMode.STANDARD);
@@ -285,7 +291,8 @@ class SummaryJobServiceIntegrationTest extends PostgresIntegrationTest {
                 new TokenEstimate(25),
                 1,
                 1,
-                50
+                50,
+                AiTokenUsage.providerReported(100, 20, 130)
         );
     }
 

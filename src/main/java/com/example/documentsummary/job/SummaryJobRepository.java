@@ -50,6 +50,10 @@ public interface SummaryJobRepository extends JpaRepository<SummaryJob, UUID> {
             estimated_output_tokens = :estimatedOutputTokens,
             chunk_count = :chunkCount,
             ai_call_count = :aiCallCount,
+            ai_input_tokens = :aiInputTokens,
+            ai_output_tokens = :aiOutputTokens,
+            ai_total_tokens = :aiTotalTokens,
+            ai_token_usage_source = :aiTokenUsageSource,
 
             selected_mode = :selectedMode,
             selected_ai_provider = :selectedProvider,
@@ -76,6 +80,10 @@ public interface SummaryJobRepository extends JpaRepository<SummaryJob, UUID> {
             @Param("estimatedOutputTokens") Integer estimatedOutputTokens,
             @Param("chunkCount") Integer chunkCount,
             @Param("aiCallCount") Integer aiCallCount,
+            @Param("aiInputTokens") Integer aiInputTokens,
+            @Param("aiOutputTokens") Integer aiOutputTokens,
+            @Param("aiTotalTokens") Integer aiTotalTokens,
+            @Param("aiTokenUsageSource") String aiTokenUsageSource,
             @Param("selectedMode") String selectedMode,
             @Param("selectedProvider") String selectedProvider,
             @Param("selectedModel") String selectedModel,
@@ -100,6 +108,10 @@ public interface SummaryJobRepository extends JpaRepository<SummaryJob, UUID> {
             estimated_output_tokens = NULL,
             chunk_count = NULL,
             ai_call_count = NULL,
+            ai_input_tokens = NULL,
+            ai_output_tokens = NULL,
+            ai_total_tokens = NULL,
+            ai_token_usage_source = NULL,
 
             selected_mode = NULL,
             selected_ai_provider = NULL,
@@ -144,6 +156,10 @@ public interface SummaryJobRepository extends JpaRepository<SummaryJob, UUID> {
             estimated_output_tokens = NULL,
             chunk_count = :chunkCount,
             ai_call_count = :aiCallCount,
+            ai_input_tokens = NULL,
+            ai_output_tokens = NULL,
+            ai_total_tokens = NULL,
+            ai_token_usage_source = NULL,
 
             selected_mode = :selectedMode,
             selected_ai_provider = :selectedProvider,
@@ -186,6 +202,11 @@ public interface SummaryJobRepository extends JpaRepository<SummaryJob, UUID> {
             error_message = NULL,
 
             summary_text = NULL,
+
+            ai_input_tokens = NULL,
+            ai_output_tokens = NULL,
+            ai_total_tokens = NULL,
+            ai_token_usage_source = NULL,
 
             selected_mode = NULL,
             selected_ai_provider = NULL,

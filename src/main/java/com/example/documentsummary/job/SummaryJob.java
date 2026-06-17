@@ -1,5 +1,6 @@
 package com.example.documentsummary.job;
 
+import com.example.documentsummary.ai.client.model.AiTokenUsageSource;
 import com.example.documentsummary.ai.model.AiProvider;
 import com.example.documentsummary.ai.model.AiSummaryMode;
 import com.example.documentsummary.job.model.AiSelectionType;
@@ -100,6 +101,19 @@ public class SummaryJob {
 
     @Column(name = "ai_call_count")
     private Integer aiCallCount;
+
+    @Column(name = "ai_input_tokens")
+    private Integer aiInputTokens;
+
+    @Column(name = "ai_output_tokens")
+    private Integer aiOutputTokens;
+
+    @Column(name = "ai_total_tokens")
+    private Integer aiTotalTokens;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "ai_token_usage_source", length = 30)
+    private AiTokenUsageSource aiTokenUsageSource;
 
     @Column(name = "attempt_count", nullable = false)
     private int attemptCount;
@@ -234,6 +248,22 @@ public class SummaryJob {
 
     public Integer getAiCallCount() {
         return aiCallCount;
+    }
+
+    public Integer getAiInputTokens() {
+        return aiInputTokens;
+    }
+
+    public Integer getAiOutputTokens() {
+        return aiOutputTokens;
+    }
+
+    public Integer getAiTotalTokens() {
+        return aiTotalTokens;
+    }
+
+    public AiTokenUsageSource getAiTokenUsageSource() {
+        return aiTokenUsageSource;
     }
 
     public int getAttemptCount() {
@@ -375,6 +405,22 @@ public class SummaryJob {
 
     void setAiCallCount(Integer aiCallCount) {
         this.aiCallCount = aiCallCount;
+    }
+
+    void setAiInputTokens(Integer aiInputTokens) {
+        this.aiInputTokens = aiInputTokens;
+    }
+
+    void setAiOutputTokens(Integer aiOutputTokens) {
+        this.aiOutputTokens = aiOutputTokens;
+    }
+
+    void setAiTotalTokens(Integer aiTotalTokens) {
+        this.aiTotalTokens = aiTotalTokens;
+    }
+
+    void setAiTokenUsageSource(AiTokenUsageSource aiTokenUsageSource) {
+        this.aiTokenUsageSource = aiTokenUsageSource;
     }
 
     void setAttemptCount(int attemptCount) {

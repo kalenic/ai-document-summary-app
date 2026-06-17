@@ -123,9 +123,9 @@ public class OpenAiClient implements AiClient {
         OpenAiUsage usage = nonNullResponse.usage();
         AiTokenUsage tokenUsage;
         if (usage == null) {
-            tokenUsage = new AiTokenUsage(0, 0, 0);
+            tokenUsage = AiTokenUsage.missing();
         } else {
-            tokenUsage = new AiTokenUsage(
+            tokenUsage = AiTokenUsage.providerReported(
                     Math.max(0, usage.inputTokens()),
                     Math.max(0, usage.outputTokens()),
                     Math.max(0, usage.totalTokens())

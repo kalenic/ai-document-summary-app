@@ -46,7 +46,7 @@ public class FakeAiClient implements AiClient {
 
         return new AiSummarizationResponse(
                 summary,
-                new AiTokenUsage(inputTokens, outputTokens, inputTokens + outputTokens)
+                AiTokenUsage.estimated(inputTokens, outputTokens)
         );
     }
 

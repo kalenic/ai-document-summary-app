@@ -3,6 +3,7 @@ package com.example.documentsummary.ai.anthropic;
 import com.example.documentsummary.ai.client.model.AiSummarizationRequest;
 import com.example.documentsummary.ai.client.model.AiSummarizationResponse;
 import com.example.documentsummary.ai.client.model.AiTaskType;
+import com.example.documentsummary.ai.client.model.AiTokenUsageSource;
 import com.example.documentsummary.ai.exception.AiClientRateLimitException;
 import com.example.documentsummary.ai.exception.AiClientUnavailableException;
 import com.example.documentsummary.ai.exception.AiGenerationException;
@@ -143,6 +144,7 @@ class AnthropicClientTest {
         assertThat(response.tokenUsage().inputTokens()).isEqualTo(100);
         assertThat(response.tokenUsage().outputTokens()).isEqualTo(20);
         assertThat(response.tokenUsage().totalTokens()).isEqualTo(120);
+        assertThat(response.tokenUsage().source()).isEqualTo(AiTokenUsageSource.PROVIDER_REPORTED);
     }
 
     @Test
@@ -274,6 +276,7 @@ class AnthropicClientTest {
         assertThat(response.tokenUsage().inputTokens()).isZero();
         assertThat(response.tokenUsage().outputTokens()).isZero();
         assertThat(response.tokenUsage().totalTokens()).isZero();
+        assertThat(response.tokenUsage().source()).isEqualTo(AiTokenUsageSource.MISSING);
     }
 
     private void stubSuccess(String outputText, int input, int output) {

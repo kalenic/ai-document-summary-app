@@ -3,6 +3,7 @@ package com.example.documentsummary.ai.openai;
 import com.example.documentsummary.ai.client.model.AiSummarizationRequest;
 import com.example.documentsummary.ai.client.model.AiSummarizationResponse;
 import com.example.documentsummary.ai.client.model.AiTaskType;
+import com.example.documentsummary.ai.client.model.AiTokenUsageSource;
 import com.example.documentsummary.ai.exception.AiClientRateLimitException;
 import com.example.documentsummary.ai.exception.AiClientUnavailableException;
 import com.example.documentsummary.ai.exception.AiGenerationException;
@@ -129,6 +130,19 @@ class OpenAiClientTest {
         assertThat(response.tokenUsage().inputTokens()).isEqualTo(100);
         assertThat(response.tokenUsage().outputTokens()).isEqualTo(20);
         assertThat(response.tokenUsage().totalTokens()).isEqualTo(120);
+        assertThat(response.tokenUsage().source()).isEqualTo(AiTokenUsageSource.PROVIDER_REPORTED);
+    }
+
+    @Test
+    void providerReportedTotalGreaterThanInputPlusOutputIsAccepted() {
+        server.expect(requestTo(RESPONSES_URL))
+                .andExpect(method(HttpMethod.POST))
+                .andRespond(withSuccess(successJson("summary", 100, 20, 150), MediaType.APPLICATION_JSON));
+
+        AiSummarizationResponse response = client.summarize(summarizationRequest());
+
+        assertThat(response.tokenUsage().totalTokens()).isEqualTo(150);
+        assertThat(response.tokenUsage().source()).isEqualTo(AiTokenUsageSource.PROVIDER_REPORTED);
     }
 
     @Test
@@ -190,6 +204,7 @@ class OpenAiClientTest {
         assertThat(response.tokenUsage().inputTokens()).isZero();
         assertThat(response.tokenUsage().outputTokens()).isZero();
         assertThat(response.tokenUsage().totalTokens()).isZero();
+        assertThat(response.tokenUsage().source()).isEqualTo(AiTokenUsageSource.MISSING);
     }
 
     private void stubSuccess(String outputText, int input, int output, int total) {

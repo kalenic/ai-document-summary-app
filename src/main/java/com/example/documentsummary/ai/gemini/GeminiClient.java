@@ -132,17 +132,13 @@ public class GeminiClient implements AiClient {
         GeminiUsageMetadata usage = nonNullResponse.usageMetadata();
         AiTokenUsage tokenUsage;
         if (usage == null) {
-            tokenUsage = new AiTokenUsage(0, 0, 0);
+            tokenUsage = AiTokenUsage.missing();
         } else {
-            int inputTokens = Math.max(0, usage.promptTokenCount());
-            int outputTokens = Math.max(0, usage.candidatesTokenCount());
-            int totalTokens = Math.max(0, usage.totalTokenCount());
-
-            if (totalTokens == 0 && (inputTokens > 0 || outputTokens > 0)) {
-                totalTokens = inputTokens + outputTokens;
-            }
-
-            tokenUsage = new AiTokenUsage(inputTokens, outputTokens, totalTokens);
+            tokenUsage = AiTokenUsage.providerReported(
+                    Math.max(0, usage.promptTokenCount()),
+                    Math.max(0, usage.candidatesTokenCount()),
+                    Math.max(0, usage.totalTokenCount())
+            );
         }
 
         return new AiSummarizationResponse(outputText, tokenUsage);

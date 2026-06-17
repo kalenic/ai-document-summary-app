@@ -3,6 +3,7 @@ package com.example.documentsummary.ai.gemini;
 import com.example.documentsummary.ai.client.model.AiSummarizationRequest;
 import com.example.documentsummary.ai.client.model.AiSummarizationResponse;
 import com.example.documentsummary.ai.client.model.AiTaskType;
+import com.example.documentsummary.ai.client.model.AiTokenUsageSource;
 import com.example.documentsummary.ai.exception.AiClientRateLimitException;
 import com.example.documentsummary.ai.exception.AiClientUnavailableException;
 import com.example.documentsummary.ai.exception.AiGenerationException;
@@ -142,6 +143,36 @@ class GeminiClientTest {
         assertThat(response.tokenUsage().inputTokens()).isEqualTo(100);
         assertThat(response.tokenUsage().outputTokens()).isEqualTo(20);
         assertThat(response.tokenUsage().totalTokens()).isEqualTo(120);
+        assertThat(response.tokenUsage().source()).isEqualTo(AiTokenUsageSource.PROVIDER_REPORTED);
+    }
+
+    @Test
+    void providerReportedTotalGreaterThanPromptPlusCandidateTokensIsAccepted() {
+        server.expect(requestTo(GENERATE_CONTENT_URL))
+                .andExpect(method(HttpMethod.POST))
+                .andRespond(withSuccess("""
+                        {
+                          "candidates": [
+                            {
+                              "content": {
+                                "parts": [
+                                  {"text": "Summary text"}
+                                ]
+                              }
+                            }
+                          ],
+                          "usageMetadata": {
+                            "promptTokenCount": 100,
+                            "candidatesTokenCount": 20,
+                            "totalTokenCount": 150
+                          }
+                        }
+                        """, MediaType.APPLICATION_JSON));
+
+        AiSummarizationResponse response = client.summarize(summarizationRequest("gemini-3.5-flash"));
+
+        assertThat(response.tokenUsage().totalTokens()).isEqualTo(150);
+        assertThat(response.tokenUsage().source()).isEqualTo(AiTokenUsageSource.PROVIDER_REPORTED);
     }
 
     @Test
@@ -330,6 +361,7 @@ class GeminiClientTest {
         assertThat(response.tokenUsage().inputTokens()).isZero();
         assertThat(response.tokenUsage().outputTokens()).isZero();
         assertThat(response.tokenUsage().totalTokens()).isZero();
+        assertThat(response.tokenUsage().source()).isEqualTo(AiTokenUsageSource.MISSING);
     }
 
     private void stubSuccess(String outputText, int promptTokens, int candidateTokens, int totalTokens) {

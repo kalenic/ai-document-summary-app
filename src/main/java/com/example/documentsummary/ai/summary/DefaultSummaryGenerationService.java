@@ -5,12 +5,15 @@ import com.example.documentsummary.ai.client.AiClientRouter;
 import com.example.documentsummary.ai.client.model.AiSummarizationRequest;
 import com.example.documentsummary.ai.client.model.AiSummarizationResponse;
 import com.example.documentsummary.ai.client.model.AiTaskType;
+import com.example.documentsummary.ai.client.model.AiTokenUsage;
 import com.example.documentsummary.ai.exception.AiGenerationException;
+import com.example.documentsummary.ai.model.AiProvider;
 import com.example.documentsummary.ai.plan.AiProcessingPlan;
 import com.example.documentsummary.ai.prompt.AiPrompt;
 import com.example.documentsummary.ai.prompt.AiPromptFactory;
 import com.example.documentsummary.ai.prompt.AiPromptRequest;
 import com.example.documentsummary.ai.summary.model.GeneratedSummary;
+import com.example.documentsummary.ai.summary.usage.AiTokenUsageAccumulator;
 import com.example.documentsummary.chunking.model.DocumentChunk;
 import com.example.documentsummary.processing.deadline.ProcessingDeadline;
 import org.springframework.stereotype.Service;
@@ -47,7 +50,7 @@ public class DefaultSummaryGenerationService implements SummaryGenerationService
             throw new AiGenerationException("Cannot generate summary without chunks");
         }
 
-        AiClient client = aiClientRouter.clientFor(nonNullPlan.profile().provider());
+        AiClient client = requireClient(nonNullPlan.profile().provider());
 
         if (nonNullChunks.size() == 1) {
             return generateSingleChunkSummary(client, nonNullPlan, nonNullChunks.getFirst(), nonNullDeadline);
@@ -62,27 +65,36 @@ public class DefaultSummaryGenerationService implements SummaryGenerationService
             DocumentChunk chunk,
             ProcessingDeadline deadline
     ) {
-        deadline.checkNotExpired();
+        AiClient nonNullClient = Objects.requireNonNull(client, "client must not be null");
+        AiProcessingPlan nonNullPlan = Objects.requireNonNull(plan, "plan must not be null");
+        DocumentChunk nonNullChunk = Objects.requireNonNull(chunk, "chunk must not be null");
+        ProcessingDeadline nonNullDeadline = Objects.requireNonNull(deadline, "deadline must not be null");
 
-        AiPrompt prompt = aiPromptFactory.createPrompt(new AiPromptRequest(
-                plan,
+        nonNullDeadline.checkNotExpired();
+
+        AiPrompt prompt = createRequiredPrompt(new AiPromptRequest(
+                nonNullPlan,
                 AiTaskType.SINGLE_DOCUMENT_SUMMARY,
-                chunk.text(),
+                nonNullChunk.text(),
                 null,
                 null
         ));
 
-        AiSummarizationResponse response = client.summarize(new AiSummarizationRequest(
-                plan,
+        AiSummarizationResponse response = summarizeRequired(nonNullClient, new AiSummarizationRequest(
+                nonNullPlan,
                 AiTaskType.SINGLE_DOCUMENT_SUMMARY,
                 prompt,
                 null,
                 null
         ));
 
-        deadline.checkNotExpired();
+        nonNullDeadline.checkNotExpired();
 
-        return new GeneratedSummary(response.summaryText(), 1);
+        return new GeneratedSummary(
+                requiredSummaryText(response),
+                1,
+                requiredTokenUsage(response)
+        );
     }
 
     private GeneratedSummary generateMultiChunkSummary(
@@ -91,58 +103,119 @@ public class DefaultSummaryGenerationService implements SummaryGenerationService
             List<DocumentChunk> chunks,
             ProcessingDeadline deadline
     ) {
+        AiClient nonNullClient = Objects.requireNonNull(client, "client must not be null");
+        AiProcessingPlan nonNullPlan = Objects.requireNonNull(plan, "plan must not be null");
+        List<DocumentChunk> nonNullChunks = List.copyOf(Objects.requireNonNull(chunks, "chunks must not be null"));
+        ProcessingDeadline nonNullDeadline = Objects.requireNonNull(deadline, "deadline must not be null");
+
         List<String> chunkSummaries = new ArrayList<>();
+        AiTokenUsageAccumulator usageAccumulator = new AiTokenUsageAccumulator();
 
-        for (DocumentChunk chunk : chunks) {
-            deadline.checkNotExpired();
+        for (DocumentChunk chunk : nonNullChunks) {
+            DocumentChunk nonNullChunk = Objects.requireNonNull(chunk, "chunk must not be null");
 
-            AiPrompt prompt = aiPromptFactory.createPrompt(new AiPromptRequest(
-                    plan,
+            nonNullDeadline.checkNotExpired();
+
+            AiPrompt prompt = createRequiredPrompt(new AiPromptRequest(
+                    nonNullPlan,
                     AiTaskType.CHUNK_SUMMARY,
-                    chunk.text(),
-                    chunk.index(),
-                    chunks.size()
+                    nonNullChunk.text(),
+                    nonNullChunk.index(),
+                    nonNullChunks.size()
             ));
 
-            AiSummarizationResponse response = client.summarize(new AiSummarizationRequest(
-                    plan,
+            AiSummarizationResponse response = summarizeRequired(nonNullClient, new AiSummarizationRequest(
+                    nonNullPlan,
                     AiTaskType.CHUNK_SUMMARY,
                     prompt,
-                    chunk.index(),
-                    chunks.size()
+                    nonNullChunk.index(),
+                    nonNullChunks.size()
             ));
 
-            if (response.summaryText().isBlank()) {
+            String chunkSummaryText = requiredSummaryText(response);
+            if (chunkSummaryText.isBlank()) {
                 throw new AiGenerationException("AI returned blank chunk summary");
             }
 
-            chunkSummaries.add(response.summaryText());
+            chunkSummaries.add(chunkSummaryText);
+            usageAccumulator.add(requiredTokenUsage(response));
 
-            deadline.checkNotExpired();
+            nonNullDeadline.checkNotExpired();
         }
 
         String combinedChunkSummaries = String.join("\n\n", chunkSummaries);
 
-        deadline.checkNotExpired();
+        nonNullDeadline.checkNotExpired();
 
-        AiPrompt prompt = aiPromptFactory.createPrompt(new AiPromptRequest(
-                plan,
+        AiPrompt prompt = createRequiredPrompt(new AiPromptRequest(
+                nonNullPlan,
                 AiTaskType.FINAL_COMBINED_SUMMARY,
                 combinedChunkSummaries,
                 null,
                 null
         ));
 
-        AiSummarizationResponse finalResponse = client.summarize(new AiSummarizationRequest(
-                plan,
+        AiSummarizationResponse finalResponse = summarizeRequired(nonNullClient, new AiSummarizationRequest(
+                nonNullPlan,
                 AiTaskType.FINAL_COMBINED_SUMMARY,
                 prompt,
                 null,
                 null
         ));
 
-        deadline.checkNotExpired();
+        nonNullDeadline.checkNotExpired();
 
-        return new GeneratedSummary(finalResponse.summaryText(), chunks.size() + 1);
+        usageAccumulator.add(requiredTokenUsage(finalResponse));
+
+        return new GeneratedSummary(
+                requiredSummaryText(finalResponse),
+                nonNullChunks.size() + 1,
+                usageAccumulator.toUsage()
+        );
+    }
+
+    private AiClient requireClient(AiProvider provider) {
+        return Objects.requireNonNull(
+                aiClientRouter.clientFor(provider),
+                "aiClientRouter returned null client"
+        );
+    }
+
+    private AiPrompt createRequiredPrompt(AiPromptRequest request) {
+        return Objects.requireNonNull(
+                aiPromptFactory.createPrompt(request),
+                "aiPromptFactory returned null prompt"
+        );
+    }
+
+    private AiSummarizationResponse summarizeRequired(
+            AiClient client,
+            AiSummarizationRequest request
+    ) {
+        AiClient nonNullClient = Objects.requireNonNull(client, "client must not be null");
+        return Objects.requireNonNull(
+                nonNullClient.summarize(request),
+                "aiClient returned null response"
+        );
+    }
+
+    private String requiredSummaryText(AiSummarizationResponse response) {
+        AiSummarizationResponse nonNullResponse =
+                Objects.requireNonNull(response, "response must not be null");
+
+        return Objects.requireNonNull(
+                nonNullResponse.summaryText(),
+                "AI response summaryText must not be null"
+        );
+    }
+
+    private AiTokenUsage requiredTokenUsage(AiSummarizationResponse response) {
+        AiSummarizationResponse nonNullResponse =
+                Objects.requireNonNull(response, "response must not be null");
+
+        return Objects.requireNonNull(
+                nonNullResponse.tokenUsage(),
+                "AI response tokenUsage must not be null"
+        );
     }
 }

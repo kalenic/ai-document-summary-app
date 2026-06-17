@@ -6,6 +6,8 @@ import com.example.documentsummary.ai.exception.AiClientUnavailableException;
 import com.example.documentsummary.ai.exception.AiGenerationException;
 import com.example.documentsummary.ai.exception.AiProfileUnavailableException;
 import com.example.documentsummary.ai.exception.DocumentTooLargeForAiProfileException;
+import com.example.documentsummary.ai.client.model.AiTokenUsage;
+import com.example.documentsummary.ai.client.model.AiTokenUsageSource;
 import com.example.documentsummary.ai.summary.SummaryGenerationService;
 import com.example.documentsummary.ai.summary.model.GeneratedSummary;
 import com.example.documentsummary.ai.model.AiProvider;
@@ -250,7 +252,7 @@ class SummarizationJobProcessorTest {
                 List.of(new DocumentChunk(0, "chunk-one", 100)),
                 1
         );
-        GeneratedSummary generatedSummary = new GeneratedSummary("generated summary", 1);
+        GeneratedSummary generatedSummary = generatedSummary("generated summary", 1, AiTokenUsage.providerReported(11, 22, 33));
 
         when(contentMetricsCalculator.calculate(any())).thenReturn(metrics);
         when(minimumContentPolicy.evaluate(metrics)).thenReturn(MinimumContentDecision.PROCESSABLE);
@@ -281,6 +283,12 @@ class SummarizationJobProcessorTest {
         assertThat(command.selectedMode()).isEqualTo(AiSummaryMode.DEEP_ANALYSIS);
         assertThat(command.selectedProvider()).isEqualTo(AiProvider.OPENAI);
         assertThat(command.selectedModel()).isEqualTo("test-model");
+        assertThat(command.aiTokenUsage().inputTokens()).isEqualTo(11);
+        assertThat(command.aiTokenUsage().outputTokens()).isEqualTo(22);
+        assertThat(command.aiTokenUsage().totalTokens()).isEqualTo(33);
+        assertThat(command.aiTokenUsage().source()).isEqualTo(AiTokenUsageSource.PROVIDER_REPORTED);
+        assertThat(command.estimatedOutputTokens()).isEqualTo(100);
+        assertThat(command.tokenEstimate().estimatedInputTokens()).isEqualTo(100);
         verify(summaryJobService, never()).markFailed(eq(jobId), any());
         verify(temporaryFileStorage).delete("local", jobSnapshot.storageKey());
     }
@@ -298,7 +306,7 @@ class SummarizationJobProcessorTest {
         when(documentChunker.chunk(any(), any(ChunkingPlan.class)))
                 .thenReturn(new ChunkingResult(List.of(new DocumentChunk(0, "chunk", 10)), 1));
         when(summaryGenerationService.generateSummary(any(), any(), any()))
-                .thenReturn(new GeneratedSummary("generated summary", 1));
+                .thenReturn(generatedSummary("generated summary", 1, AiTokenUsage.estimated(1, 1)));
 
         processor.process(jobId);
 
@@ -323,7 +331,7 @@ class SummarizationJobProcessorTest {
         when(documentChunker.chunk(any(), any(ChunkingPlan.class)))
                 .thenReturn(new ChunkingResult(List.of(new DocumentChunk(0, "chunk", 10)), 1));
         when(summaryGenerationService.generateSummary(any(), any(), any()))
-                .thenReturn(new GeneratedSummary("generated summary", 1));
+                .thenReturn(generatedSummary("generated summary", 1, AiTokenUsage.estimated(1, 1)));
 
         processor.process(jobId);
 
@@ -338,7 +346,7 @@ class SummarizationJobProcessorTest {
         stubProcessableInputs();
         AiProcessingPlan plan = defaultPlan(777, 22);
         ChunkingResult chunkingResult = new ChunkingResult(List.of(new DocumentChunk(0, "chunk", 10)), 2);
-        stubProcessablePipeline(plan, chunkingResult, new GeneratedSummary("generated summary", 2));
+        stubProcessablePipeline(plan, chunkingResult, generatedSummary("generated summary", 2, AiTokenUsage.estimated(1, 1)));
 
         processor.process(jobId);
 
@@ -354,7 +362,7 @@ class SummarizationJobProcessorTest {
         stubProcessablePipeline(
                 plan,
                 new ChunkingResult(List.of(new DocumentChunk(0, "chunk", 10)), 2),
-                new GeneratedSummary("generated summary", 2)
+                generatedSummary("generated summary", 2, AiTokenUsage.estimated(1, 1))
         );
 
         processor.process(jobId);
@@ -373,7 +381,7 @@ class SummarizationJobProcessorTest {
         stubProcessablePipeline(
                 defaultPlan(777, 22),
                 new ChunkingResult(List.of(new DocumentChunk(0, "chunk", 10), new DocumentChunk(1, "chunk-two", 10)), 2),
-                new GeneratedSummary("generated summary", 3)
+                generatedSummary("generated summary", 3, AiTokenUsage.estimated(1, 1))
         );
 
         processor.process(jobId);
@@ -672,6 +680,30 @@ class SummarizationJobProcessorTest {
         when(documentChunker.chunk(any(), any(ChunkingPlan.class))).thenReturn(chunkingResult);
         when(summaryGenerationService.generateSummary(eq(plan), eq(chunkingResult.chunks()), any()))
                 .thenReturn(generatedSummary);
+    }
+
+    @Test
+    void processableDocumentCompletesJobWithAggregatedAiTokenUsage() throws Exception {
+        stubProcessableInputs();
+        AiTokenUsage aggregatedUsage = AiTokenUsage.mixed(60, 9, 69);
+        stubProcessablePipeline(
+                defaultPlan(777, 22),
+                new ChunkingResult(List.of(new DocumentChunk(0, "chunk", 10)), 2),
+                generatedSummary("generated summary", 3, aggregatedUsage)
+        );
+
+        processor.process(jobId);
+
+        ArgumentCaptor<CompleteSummaryCommand> commandCaptor = ArgumentCaptor.forClass(CompleteSummaryCommand.class);
+        verify(summaryJobService).markCompletedWithSummary(eq(jobId), commandCaptor.capture());
+        CompleteSummaryCommand command = commandCaptor.getValue();
+        assertThat(command.aiTokenUsage()).isEqualTo(aggregatedUsage);
+        assertThat(command.estimatedOutputTokens()).isEqualTo(100);
+        assertThat(command.tokenEstimate().estimatedInputTokens()).isEqualTo(100);
+    }
+
+    private static GeneratedSummary generatedSummary(String summaryText, int aiCallCount, AiTokenUsage tokenUsage) {
+        return new GeneratedSummary(summaryText, aiCallCount, tokenUsage);
     }
 
     private AiProcessingPlan defaultPlan(int maxTokensPerChunk, int overlapTokens) {

@@ -377,7 +377,8 @@ public class SummarizationJobProcessor {
                     processingTokenEstimate,
                     chunkingResult.chunks().size(),
                     generatedSummary.aiCallCount(),
-                    estimatedOutputTokens
+                    estimatedOutputTokens,
+                    generatedSummary.tokenUsage()
             ));
         } catch (DocumentTooLargeForAiProfileException e) {
             markTerminalFailure(

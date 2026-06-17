@@ -2,6 +2,7 @@ package com.example.documentsummary.ai.client;
 
 import com.example.documentsummary.ai.client.model.AiSummarizationRequest;
 import com.example.documentsummary.ai.client.model.AiTaskType;
+import com.example.documentsummary.ai.client.model.AiTokenUsageSource;
 import com.example.documentsummary.ai.model.AiProvider;
 import com.example.documentsummary.ai.model.AiSummaryMode;
 import com.example.documentsummary.ai.plan.AiProcessingPlan;
@@ -87,6 +88,7 @@ class FakeAiClientTest {
         assertThat(response.tokenUsage().outputTokens()).isGreaterThanOrEqualTo(0);
         assertThat(response.tokenUsage().totalTokens())
                 .isEqualTo(response.tokenUsage().inputTokens() + response.tokenUsage().outputTokens());
+        assertThat(response.tokenUsage().source()).isEqualTo(AiTokenUsageSource.ESTIMATED);
     }
 
     @Test

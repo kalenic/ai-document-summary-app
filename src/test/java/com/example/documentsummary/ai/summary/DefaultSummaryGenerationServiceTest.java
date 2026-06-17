@@ -6,6 +6,7 @@ import com.example.documentsummary.ai.client.model.AiSummarizationRequest;
 import com.example.documentsummary.ai.client.model.AiSummarizationResponse;
 import com.example.documentsummary.ai.client.model.AiTaskType;
 import com.example.documentsummary.ai.client.model.AiTokenUsage;
+import com.example.documentsummary.ai.client.model.AiTokenUsageSource;
 import com.example.documentsummary.ai.exception.AiClientRateLimitException;
 import com.example.documentsummary.ai.exception.AiClientUnavailableException;
 import com.example.documentsummary.ai.exception.AiGenerationException;
@@ -204,6 +205,73 @@ class DefaultSummaryGenerationServiceTest {
         assertThat(client.requests.getFirst().prompt().sourceText()).isEqualTo("one chunk");
     }
 
+    @Test
+    void singleChunkReturnsProviderTokenUsage() {
+        client.nextUsage = AiTokenUsage.providerReported(10, 2, 12);
+
+        GeneratedSummary summary = service.generateSummary(
+                plan,
+                List.of(chunk(0, "one chunk")),
+                generousDeadline()
+        );
+
+        assertThat(summary.tokenUsage()).isEqualTo(AiTokenUsage.providerReported(10, 2, 12));
+    }
+
+    @Test
+    void multiChunkAggregatesTokenUsageAcrossChunkAndFinalCalls() {
+        client.usageByCall = List.of(
+                AiTokenUsage.providerReported(10, 2, 12),
+                AiTokenUsage.providerReported(20, 3, 23),
+                AiTokenUsage.providerReported(30, 4, 34)
+        );
+
+        GeneratedSummary summary = service.generateSummary(
+                plan,
+                List.of(chunk(0, "chunk one"), chunk(1, "chunk two")),
+                generousDeadline()
+        );
+
+        assertThat(summary.tokenUsage()).isEqualTo(AiTokenUsage.providerReported(60, 9, 69));
+    }
+
+    @Test
+    void multiChunkAggregatesMixedUsageSourceWhenAnyCallHasDifferentSource() {
+        client.usageByCall = List.of(
+                AiTokenUsage.providerReported(10, 2, 12),
+                AiTokenUsage.missing(),
+                AiTokenUsage.providerReported(30, 4, 34)
+        );
+
+        GeneratedSummary summary = service.generateSummary(
+                plan,
+                List.of(chunk(0, "chunk one"), chunk(1, "chunk two")),
+                generousDeadline()
+        );
+
+        assertThat(summary.tokenUsage().inputTokens()).isEqualTo(40);
+        assertThat(summary.tokenUsage().outputTokens()).isEqualTo(6);
+        assertThat(summary.tokenUsage().totalTokens()).isEqualTo(46);
+        assertThat(summary.tokenUsage().source()).isEqualTo(AiTokenUsageSource.MIXED);
+    }
+
+    @Test
+    void multiChunkReturnsMissingUsageWhenAllCallsHaveMissingUsage() {
+        client.usageByCall = List.of(
+                AiTokenUsage.missing(),
+                AiTokenUsage.missing(),
+                AiTokenUsage.missing()
+        );
+
+        GeneratedSummary summary = service.generateSummary(
+                plan,
+                List.of(chunk(0, "chunk one"), chunk(1, "chunk two")),
+                generousDeadline()
+        );
+
+        assertThat(summary.tokenUsage()).isEqualTo(AiTokenUsage.missing());
+    }
+
     private static DocumentChunk chunk(int index, String text) {
         return new DocumentChunk(index, text, 10);
     }
@@ -258,6 +326,9 @@ class DefaultSummaryGenerationServiceTest {
         private final List<AiSummarizationRequest> requests = new ArrayList<>();
         private boolean rateLimited;
         private boolean blankChunkSummary;
+        private AiTokenUsage nextUsage = AiTokenUsage.estimated(5, 5);
+        private List<AiTokenUsage> usageByCall = List.of();
+        private int callIndex;
 
         @Override
         public boolean supports(AiProvider provider) {
@@ -278,7 +349,17 @@ class DefaultSummaryGenerationServiceTest {
                 case CHUNK_SUMMARY -> "chunk-summary-" + request.chunkIndex();
                 case FINAL_COMBINED_SUMMARY -> "final-summary";
             };
-            return new AiSummarizationResponse(summaryText, new AiTokenUsage(5, 5, 10));
+            AiTokenUsage usage = resolveUsage();
+            return new AiSummarizationResponse(summaryText, usage);
+        }
+
+        private AiTokenUsage resolveUsage() {
+            if (!usageByCall.isEmpty()) {
+                AiTokenUsage usage = usageByCall.get(Math.min(callIndex, usageByCall.size() - 1));
+                callIndex++;
+                return usage;
+            }
+            return nextUsage;
         }
     }
 

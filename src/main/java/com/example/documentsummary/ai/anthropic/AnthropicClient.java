@@ -126,11 +126,11 @@ public class AnthropicClient implements AiClient {
         AnthropicUsage usage = nonNullResponse.usage();
         AiTokenUsage tokenUsage;
         if (usage == null) {
-            tokenUsage = new AiTokenUsage(0, 0, 0);
+            tokenUsage = AiTokenUsage.missing();
         } else {
             int inputTokens = Math.max(0, usage.inputTokens());
             int outputTokens = Math.max(0, usage.outputTokens());
-            tokenUsage = new AiTokenUsage(inputTokens, outputTokens, inputTokens + outputTokens);
+            tokenUsage = AiTokenUsage.providerReported(inputTokens, outputTokens, inputTokens + outputTokens);
         }
 
         return new AiSummarizationResponse(outputText, tokenUsage);
