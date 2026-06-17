@@ -1,5 +1,6 @@
 package com.example.documentsummary;
 
+import com.example.documentsummary.config.AiProperties;
 import com.example.documentsummary.config.MaintenanceProperties;
 import com.example.documentsummary.config.KafkaConfig;
 import com.example.documentsummary.config.OutboxProperties;
@@ -21,7 +22,8 @@ import org.springframework.scheduling.annotation.EnableScheduling;
         StorageProperties.class,
         ProcessingLimitProperties.class,
         MinimumContentProperties.class,
-        ChunkingProperties.class
+        ChunkingProperties.class,
+        AiProperties.class
 })
 public class DocumentSummaryApplication {
     public static void main(String[] args) {
