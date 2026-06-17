@@ -26,6 +26,10 @@ class AiPropertiesTest {
                     "app.ai.providers.anthropic.base-url=https://api.anthropic.com",
                     "app.ai.providers.anthropic.timeout=60s",
                     "app.ai.providers.anthropic.anthropic-version=2023-06-01",
+                    "app.ai.providers.gemini.enabled=false",
+                    "app.ai.providers.gemini.api-key=",
+                    "app.ai.providers.gemini.base-url=https://generativelanguage.googleapis.com",
+                    "app.ai.providers.gemini.timeout=60s",
                     "app.ai.mode-selection.standard-auto-max-tokens=50000",
                     "app.ai.mode-selection.deep-analysis-auto-max-tokens=150000",
                     "app.ai.profiles[0].profile-id=standard-openai-gpt-4o-mini",
@@ -55,6 +59,10 @@ class AiPropertiesTest {
             assertThat(properties.providers().anthropic().baseUrl()).hasToString("https://api.anthropic.com");
             assertThat(properties.providers().anthropic().timeout()).isEqualTo(Duration.ofSeconds(60));
             assertThat(properties.providers().anthropic().anthropicVersion()).isEqualTo("2023-06-01");
+            assertThat(properties.providers().gemini().enabled()).isFalse();
+            assertThat(properties.providers().gemini().baseUrl())
+                    .hasToString("https://generativelanguage.googleapis.com");
+            assertThat(properties.providers().gemini().timeout()).isEqualTo(Duration.ofSeconds(60));
 
             assertThat(properties.profiles()).hasSize(1);
             AiProperties.Profile profile = properties.profiles().getFirst();

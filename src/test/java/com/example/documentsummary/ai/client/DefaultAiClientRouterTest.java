@@ -65,6 +65,14 @@ class DefaultAiClientRouterTest {
         assertThat(router.clientFor(AiProvider.ANTHROPIC)).isSameAs(anthropicClient);
     }
 
+    @Test
+    void geminiClientIsSelectedForGoogleGeminiWhenFakeDisabledAndGeminiClientAvailable() {
+        AiClient geminiClient = new StubClient(AiProvider.GOOGLE_GEMINI, true);
+        DefaultAiClientRouter router = new DefaultAiClientRouter(List.of(geminiClient));
+
+        assertThat(router.clientFor(AiProvider.GOOGLE_GEMINI)).isSameAs(geminiClient);
+    }
+
     private static final class StubClient implements AiClient {
         private final AiProvider provider;
         private final boolean supports;

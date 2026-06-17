@@ -133,6 +133,11 @@ app:
         base-url: https://api.anthropic.com
         timeout: 60s
         anthropic-version: "2023-06-01"
+      gemini:
+        enabled: false
+        api-key: ${GEMINI_API_KEY:${GOOGLE_API_KEY:}}
+        base-url: https://generativelanguage.googleapis.com
+        timeout: 60s
 
     mode-selection:
       standard-auto-max-tokens: 50000

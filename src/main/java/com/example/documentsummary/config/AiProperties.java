@@ -22,7 +22,8 @@ public record AiProperties(
 
     public record Providers(
             OpenAi openai,
-            Anthropic anthropic
+            Anthropic anthropic,
+            Gemini gemini
     ) {
     }
 
@@ -40,6 +41,14 @@ public record AiProperties(
             URI baseUrl,
             Duration timeout,
             String anthropicVersion
+    ) {
+    }
+
+    public record Gemini(
+            boolean enabled,
+            String apiKey,
+            URI baseUrl,
+            Duration timeout
     ) {
     }
 

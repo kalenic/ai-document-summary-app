@@ -206,6 +206,12 @@ class DefaultAiProcessingPlanFactoryTest {
                                 java.net.URI.create("https://api.anthropic.com"),
                                 Duration.ofSeconds(60),
                                 "2023-06-01"
+                        ),
+                        new AiProperties.Gemini(
+                                false,
+                                "",
+                                java.net.URI.create("https://generativelanguage.googleapis.com"),
+                                Duration.ofSeconds(60)
                         )
                 ),
                 new AiProperties.ModeSelection(50_000, 150_000),
