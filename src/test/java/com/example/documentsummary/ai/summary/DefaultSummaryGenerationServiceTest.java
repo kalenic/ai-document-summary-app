@@ -13,6 +13,10 @@ import com.example.documentsummary.ai.model.AiProvider;
 import com.example.documentsummary.ai.model.AiSummaryMode;
 import com.example.documentsummary.ai.plan.AiProcessingPlan;
 import com.example.documentsummary.ai.profile.AiProfile;
+import com.example.documentsummary.ai.prompt.AiPrompt;
+import com.example.documentsummary.ai.prompt.AiPromptFactory;
+import com.example.documentsummary.ai.prompt.AiPromptRequest;
+import com.example.documentsummary.ai.prompt.DefaultAiPromptFactory;
 import com.example.documentsummary.ai.summary.model.GeneratedSummary;
 import com.example.documentsummary.chunking.model.ChunkingPlan;
 import com.example.documentsummary.chunking.model.DocumentChunk;
@@ -37,7 +41,8 @@ class DefaultSummaryGenerationServiceTest {
 
     private final StubAiClient client = new StubAiClient();
     private final StubAiClientRouter router = new StubAiClientRouter(client);
-    private final DefaultSummaryGenerationService service = new DefaultSummaryGenerationService(router);
+    private final RecordingAiPromptFactory promptFactory = new RecordingAiPromptFactory(new DefaultAiPromptFactory());
+    private final DefaultSummaryGenerationService service = new DefaultSummaryGenerationService(router, promptFactory);
     private AiProcessingPlan plan;
 
     @BeforeEach
@@ -148,6 +153,57 @@ class DefaultSummaryGenerationServiceTest {
                 .hasMessage("AI returned blank chunk summary");
     }
 
+    @Test
+    void singleChunkUsesPromptFactoryBeforeAiClient() {
+        service.generateSummary(plan, List.of(chunk(0, "one chunk")), generousDeadline());
+
+        assertThat(promptFactory.requests).hasSize(1);
+        assertThat(client.requests).hasSize(1);
+        assertThat(promptFactory.requests.getFirst().taskType()).isEqualTo(AiTaskType.SINGLE_DOCUMENT_SUMMARY);
+        assertThat(promptFactory.requests.getFirst().sourceText()).isEqualTo("one chunk");
+    }
+
+    @Test
+    void chunkSummariesUsePromptFactoryForEachChunk() {
+        service.generateSummary(
+                plan,
+                List.of(chunk(0, "chunk one"), chunk(1, "chunk two")),
+                generousDeadline()
+        );
+
+        assertThat(promptFactory.requests).hasSize(3);
+        assertThat(promptFactory.requests.get(0).taskType()).isEqualTo(AiTaskType.CHUNK_SUMMARY);
+        assertThat(promptFactory.requests.get(0).sourceText()).isEqualTo("chunk one");
+        assertThat(promptFactory.requests.get(0).chunkIndex()).isEqualTo(0);
+        assertThat(promptFactory.requests.get(0).totalChunks()).isEqualTo(2);
+        assertThat(promptFactory.requests.get(1).taskType()).isEqualTo(AiTaskType.CHUNK_SUMMARY);
+        assertThat(promptFactory.requests.get(1).sourceText()).isEqualTo("chunk two");
+        assertThat(promptFactory.requests.get(1).chunkIndex()).isEqualTo(1);
+        assertThat(promptFactory.requests.get(1).totalChunks()).isEqualTo(2);
+    }
+
+    @Test
+    void finalCombinedSummaryUsesPromptFactoryForCombinedChunkSummaries() {
+        service.generateSummary(
+                plan,
+                List.of(chunk(0, "chunk one"), chunk(1, "chunk two")),
+                generousDeadline()
+        );
+
+        AiPromptRequest finalRequest = promptFactory.requests.get(2);
+        assertThat(finalRequest.taskType()).isEqualTo(AiTaskType.FINAL_COMBINED_SUMMARY);
+        assertThat(finalRequest.sourceText()).isEqualTo("chunk-summary-0\n\nchunk-summary-1");
+    }
+
+    @Test
+    void aiClientReceivesPromptCreatedByFactory() {
+        service.generateSummary(plan, List.of(chunk(0, "one chunk")), generousDeadline());
+
+        AiPrompt expectedPrompt = promptFactory.createdPrompts.getFirst();
+        assertThat(client.requests.getFirst().prompt()).isSameAs(expectedPrompt);
+        assertThat(client.requests.getFirst().prompt().sourceText()).isEqualTo("one chunk");
+    }
+
     private static DocumentChunk chunk(int index, String text) {
         return new DocumentChunk(index, text, 10);
     }
@@ -178,6 +234,24 @@ class DefaultSummaryGenerationServiceTest {
                 Clock.fixed(TestClockConfig.FIXED_INSTANT, ZoneOffset.UTC),
                 Duration.ofMinutes(20)
         );
+    }
+
+    private static final class RecordingAiPromptFactory implements AiPromptFactory {
+        private final AiPromptFactory delegate;
+        private final List<AiPromptRequest> requests = new ArrayList<>();
+        private final List<AiPrompt> createdPrompts = new ArrayList<>();
+
+        private RecordingAiPromptFactory(AiPromptFactory delegate) {
+            this.delegate = delegate;
+        }
+
+        @Override
+        public AiPrompt createPrompt(AiPromptRequest request) {
+            requests.add(request);
+            AiPrompt prompt = delegate.createPrompt(request);
+            createdPrompts.add(prompt);
+            return prompt;
+        }
     }
 
     private static final class StubAiClient implements AiClient {

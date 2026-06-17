@@ -4,6 +4,7 @@ import com.example.documentsummary.ai.model.AiProvider;
 import com.example.documentsummary.ai.model.AiSummaryMode;
 import com.example.documentsummary.ai.plan.AiProcessingPlan;
 import com.example.documentsummary.ai.profile.AiProfile;
+import com.example.documentsummary.ai.prompt.AiPrompt;
 import com.example.documentsummary.chunking.model.ChunkingPlan;
 import com.example.documentsummary.job.model.AiSelectionType;
 import org.junit.jupiter.api.Test;
@@ -18,7 +19,7 @@ class AiSummarizationRequestTest {
         assertThatThrownBy(() -> new AiSummarizationRequest(
                 null,
                 AiTaskType.SINGLE_DOCUMENT_SUMMARY,
-                "input",
+                validPrompt(),
                 null,
                 null
         ))
@@ -31,7 +32,7 @@ class AiSummarizationRequestTest {
         assertThatThrownBy(() -> new AiSummarizationRequest(
                 validPlan(),
                 null,
-                "input",
+                validPrompt(),
                 null,
                 null
         ))
@@ -40,7 +41,7 @@ class AiSummarizationRequestTest {
     }
 
     @Test
-    void rejectsNullInputText() {
+    void rejectsNullPrompt() {
         assertThatThrownBy(() -> new AiSummarizationRequest(
                 validPlan(),
                 AiTaskType.SINGLE_DOCUMENT_SUMMARY,
@@ -49,20 +50,7 @@ class AiSummarizationRequestTest {
                 null
         ))
                 .isInstanceOf(NullPointerException.class)
-                .hasMessage("inputText must not be null");
-    }
-
-    @Test
-    void rejectsBlankInputText() {
-        assertThatThrownBy(() -> new AiSummarizationRequest(
-                validPlan(),
-                AiTaskType.SINGLE_DOCUMENT_SUMMARY,
-                " ",
-                null,
-                null
-        ))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("inputText must not be blank");
+                .hasMessage("prompt must not be null");
     }
 
     @Test
@@ -70,7 +58,7 @@ class AiSummarizationRequestTest {
         assertThatThrownBy(() -> new AiSummarizationRequest(
                 validPlan(),
                 AiTaskType.CHUNK_SUMMARY,
-                "chunk text",
+                validPrompt(),
                 null,
                 3
         ))
@@ -83,7 +71,7 @@ class AiSummarizationRequestTest {
         assertThatThrownBy(() -> new AiSummarizationRequest(
                 validPlan(),
                 AiTaskType.CHUNK_SUMMARY,
-                "chunk text",
+                validPrompt(),
                 0,
                 null
         ))
@@ -96,7 +84,7 @@ class AiSummarizationRequestTest {
         assertThatThrownBy(() -> new AiSummarizationRequest(
                 validPlan(),
                 AiTaskType.CHUNK_SUMMARY,
-                "chunk text",
+                validPrompt(),
                 -1,
                 3
         ))
@@ -109,7 +97,7 @@ class AiSummarizationRequestTest {
         assertThatThrownBy(() -> new AiSummarizationRequest(
                 validPlan(),
                 AiTaskType.CHUNK_SUMMARY,
-                "chunk text",
+                validPrompt(),
                 0,
                 0
         ))
@@ -122,7 +110,7 @@ class AiSummarizationRequestTest {
         assertThatThrownBy(() -> new AiSummarizationRequest(
                 validPlan(),
                 AiTaskType.CHUNK_SUMMARY,
-                "chunk text",
+                validPrompt(),
                 3,
                 3
         ))
@@ -135,13 +123,17 @@ class AiSummarizationRequestTest {
         AiSummarizationRequest request = new AiSummarizationRequest(
                 validPlan(),
                 AiTaskType.SINGLE_DOCUMENT_SUMMARY,
-                "input",
+                validPrompt(),
                 1,
                 2
         );
 
         assertThat(request.chunkIndex()).isNull();
         assertThat(request.totalChunks()).isNull();
+    }
+
+    private static AiPrompt validPrompt() {
+        return new AiPrompt("system", "user", "source");
     }
 
     private static AiProcessingPlan validPlan() {

@@ -41,7 +41,7 @@ public class FakeAiClient implements AiClient {
             case FINAL_COMBINED_SUMMARY -> finalCombinedSummary(nonNullRequest);
         };
 
-        int inputTokens = tokenEstimator.estimate(nonNullRequest.inputText()).estimatedInputTokens();
+        int inputTokens = tokenEstimator.estimate(fullPromptText(nonNullRequest)).estimatedInputTokens();
         int outputTokens = tokenEstimator.estimate(summary).estimatedInputTokens();
 
         return new AiSummarizationResponse(
@@ -60,7 +60,7 @@ public class FakeAiClient implements AiClient {
                 request.processingPlan().profile().provider(),
                 request.processingPlan().profile().model(),
                 request.processingPlan().selectedMode(),
-                preview(request.inputText())
+                preview(request.prompt().sourceText())
         ).trim();
     }
 
@@ -73,7 +73,7 @@ public class FakeAiClient implements AiClient {
                 """.formatted(
                 request.chunkIndex() + 1,
                 request.totalChunks(),
-                preview(request.inputText())
+                preview(request.prompt().sourceText())
         ).trim();
     }
 
@@ -87,8 +87,16 @@ public class FakeAiClient implements AiClient {
                 request.processingPlan().profile().provider(),
                 request.processingPlan().profile().model(),
                 request.processingPlan().selectedMode(),
-                preview(request.inputText())
+                preview(request.prompt().sourceText())
         ).trim();
+    }
+
+    private String fullPromptText(AiSummarizationRequest request) {
+        return request.prompt().systemInstruction()
+                + "\n\n"
+                + request.prompt().userInstruction()
+                + "\n\n"
+                + request.prompt().sourceText();
     }
 
     private String preview(String text) {

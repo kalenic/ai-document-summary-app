@@ -7,6 +7,9 @@ import com.example.documentsummary.ai.client.model.AiSummarizationResponse;
 import com.example.documentsummary.ai.client.model.AiTaskType;
 import com.example.documentsummary.ai.exception.AiGenerationException;
 import com.example.documentsummary.ai.plan.AiProcessingPlan;
+import com.example.documentsummary.ai.prompt.AiPrompt;
+import com.example.documentsummary.ai.prompt.AiPromptFactory;
+import com.example.documentsummary.ai.prompt.AiPromptRequest;
 import com.example.documentsummary.ai.summary.model.GeneratedSummary;
 import com.example.documentsummary.chunking.model.DocumentChunk;
 import com.example.documentsummary.processing.deadline.ProcessingDeadline;
@@ -20,9 +23,14 @@ import java.util.Objects;
 public class DefaultSummaryGenerationService implements SummaryGenerationService {
 
     private final AiClientRouter aiClientRouter;
+    private final AiPromptFactory aiPromptFactory;
 
-    public DefaultSummaryGenerationService(AiClientRouter aiClientRouter) {
+    public DefaultSummaryGenerationService(
+            AiClientRouter aiClientRouter,
+            AiPromptFactory aiPromptFactory
+    ) {
         this.aiClientRouter = Objects.requireNonNull(aiClientRouter, "aiClientRouter must not be null");
+        this.aiPromptFactory = Objects.requireNonNull(aiPromptFactory, "aiPromptFactory must not be null");
     }
 
     @Override
@@ -56,10 +64,18 @@ public class DefaultSummaryGenerationService implements SummaryGenerationService
     ) {
         deadline.checkNotExpired();
 
-        AiSummarizationResponse response = client.summarize(new AiSummarizationRequest(
+        AiPrompt prompt = aiPromptFactory.createPrompt(new AiPromptRequest(
                 plan,
                 AiTaskType.SINGLE_DOCUMENT_SUMMARY,
                 chunk.text(),
+                null,
+                null
+        ));
+
+        AiSummarizationResponse response = client.summarize(new AiSummarizationRequest(
+                plan,
+                AiTaskType.SINGLE_DOCUMENT_SUMMARY,
+                prompt,
                 null,
                 null
         ));
@@ -80,10 +96,18 @@ public class DefaultSummaryGenerationService implements SummaryGenerationService
         for (DocumentChunk chunk : chunks) {
             deadline.checkNotExpired();
 
-            AiSummarizationResponse response = client.summarize(new AiSummarizationRequest(
+            AiPrompt prompt = aiPromptFactory.createPrompt(new AiPromptRequest(
                     plan,
                     AiTaskType.CHUNK_SUMMARY,
                     chunk.text(),
+                    chunk.index(),
+                    chunks.size()
+            ));
+
+            AiSummarizationResponse response = client.summarize(new AiSummarizationRequest(
+                    plan,
+                    AiTaskType.CHUNK_SUMMARY,
+                    prompt,
                     chunk.index(),
                     chunks.size()
             ));
@@ -101,10 +125,18 @@ public class DefaultSummaryGenerationService implements SummaryGenerationService
 
         deadline.checkNotExpired();
 
-        AiSummarizationResponse finalResponse = client.summarize(new AiSummarizationRequest(
+        AiPrompt prompt = aiPromptFactory.createPrompt(new AiPromptRequest(
                 plan,
                 AiTaskType.FINAL_COMBINED_SUMMARY,
                 combinedChunkSummaries,
+                null,
+                null
+        ));
+
+        AiSummarizationResponse finalResponse = client.summarize(new AiSummarizationRequest(
+                plan,
+                AiTaskType.FINAL_COMBINED_SUMMARY,
+                prompt,
                 null,
                 null
         ));

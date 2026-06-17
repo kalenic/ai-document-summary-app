@@ -6,6 +6,9 @@ import com.example.documentsummary.ai.model.AiProvider;
 import com.example.documentsummary.ai.model.AiSummaryMode;
 import com.example.documentsummary.ai.plan.AiProcessingPlan;
 import com.example.documentsummary.ai.profile.AiProfile;
+import com.example.documentsummary.ai.prompt.AiPrompt;
+import com.example.documentsummary.ai.prompt.AiPromptRequest;
+import com.example.documentsummary.ai.prompt.DefaultAiPromptFactory;
 import com.example.documentsummary.chunking.model.ChunkingPlan;
 import com.example.documentsummary.job.model.AiSelectionType;
 import com.example.documentsummary.processing.token.ApproximateTokenEstimator;
@@ -16,6 +19,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class FakeAiClientTest {
 
     private final FakeAiClient client = new FakeAiClient(new ApproximateTokenEstimator());
+    private final DefaultAiPromptFactory promptFactory = new DefaultAiPromptFactory();
 
     @Test
     void supportsAllNonNullProviders() {
@@ -31,8 +35,7 @@ class FakeAiClientTest {
 
     @Test
     void singleDocumentSummaryIsDeterministicAndNonBlank() {
-        var response = client.summarize(new AiSummarizationRequest(
-                plan(),
+        var response = client.summarize(request(
                 AiTaskType.SINGLE_DOCUMENT_SUMMARY,
                 "This is enough text for a fake summary.",
                 null,
@@ -46,8 +49,7 @@ class FakeAiClientTest {
 
     @Test
     void chunkSummaryIncludesChunkPosition() {
-        var response = client.summarize(new AiSummarizationRequest(
-                plan(),
+        var response = client.summarize(request(
                 AiTaskType.CHUNK_SUMMARY,
                 "Chunk text for summary generation.",
                 1,
@@ -60,8 +62,7 @@ class FakeAiClientTest {
 
     @Test
     void finalCombinedSummaryIsDeterministicAndNonBlank() {
-        var response = client.summarize(new AiSummarizationRequest(
-                plan(),
+        var response = client.summarize(request(
                 AiTaskType.FINAL_COMBINED_SUMMARY,
                 "Combined chunk summaries text.",
                 null,
@@ -75,8 +76,7 @@ class FakeAiClientTest {
 
     @Test
     void returnsTokenUsageWithPositiveTotals() {
-        var response = client.summarize(new AiSummarizationRequest(
-                plan(),
+        var response = client.summarize(request(
                 AiTaskType.SINGLE_DOCUMENT_SUMMARY,
                 "Token usage should be positive.",
                 null,
@@ -87,6 +87,47 @@ class FakeAiClientTest {
         assertThat(response.tokenUsage().outputTokens()).isGreaterThanOrEqualTo(0);
         assertThat(response.tokenUsage().totalTokens())
                 .isEqualTo(response.tokenUsage().inputTokens() + response.tokenUsage().outputTokens());
+    }
+
+    @Test
+    void tokenUsageInputTokensIncludesSystemInstructionUserInstructionAndSourceText() {
+        String sourceText = "abc";
+        AiPrompt prompt = promptFactory.createPrompt(new AiPromptRequest(
+                plan(),
+                AiTaskType.SINGLE_DOCUMENT_SUMMARY,
+                sourceText,
+                null,
+                null
+        ));
+
+        ApproximateTokenEstimator estimator = new ApproximateTokenEstimator();
+        int sourceOnlyTokens = estimator.estimate(sourceText).estimatedInputTokens();
+
+        var response = client.summarize(new AiSummarizationRequest(
+                plan(),
+                AiTaskType.SINGLE_DOCUMENT_SUMMARY,
+                prompt,
+                null,
+                null
+        ));
+
+        assertThat(response.tokenUsage().inputTokens()).isGreaterThan(sourceOnlyTokens);
+    }
+
+    private AiSummarizationRequest request(
+            AiTaskType taskType,
+            String sourceText,
+            Integer chunkIndex,
+            Integer totalChunks
+    ) {
+        AiPrompt prompt = promptFactory.createPrompt(new AiPromptRequest(
+                plan(),
+                taskType,
+                sourceText,
+                chunkIndex,
+                totalChunks
+        ));
+        return new AiSummarizationRequest(plan(), taskType, prompt, chunkIndex, totalChunks);
     }
 
     private static AiProcessingPlan plan() {
