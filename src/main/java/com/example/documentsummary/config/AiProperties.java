@@ -21,7 +21,8 @@ public record AiProperties(
     }
 
     public record Providers(
-            OpenAi openai
+            OpenAi openai,
+            Anthropic anthropic
     ) {
     }
 
@@ -30,6 +31,15 @@ public record AiProperties(
             String apiKey,
             URI baseUrl,
             Duration timeout
+    ) {
+    }
+
+    public record Anthropic(
+            boolean enabled,
+            String apiKey,
+            URI baseUrl,
+            Duration timeout,
+            String anthropicVersion
     ) {
     }
 

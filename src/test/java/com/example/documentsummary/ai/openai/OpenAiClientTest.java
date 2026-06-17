@@ -237,12 +237,21 @@ class OpenAiClientTest {
     private static AiProperties openAiEnabledProperties() {
         return new AiProperties(
                 new AiProperties.Fake(false),
-                new AiProperties.Providers(new AiProperties.OpenAi(
-                        true,
-                        "test-key",
-                        URI.create("http://localhost:9999"),
-                        Duration.ofSeconds(5)
-                )),
+                new AiProperties.Providers(
+                        new AiProperties.OpenAi(
+                                true,
+                                "test-key",
+                                URI.create("http://localhost:9999"),
+                                Duration.ofSeconds(5)
+                        ),
+                        new AiProperties.Anthropic(
+                                false,
+                                "",
+                                URI.create("https://api.anthropic.com"),
+                                Duration.ofSeconds(60),
+                                "2023-06-01"
+                        )
+                ),
                 new AiProperties.ModeSelection(50_000, 150_000),
                 List.of()
         );

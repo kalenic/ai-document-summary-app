@@ -104,12 +104,21 @@ class ConfigBackedAiProfileRepositoryTest {
     }
 
     private static AiProperties.Providers providers() {
-        return new AiProperties.Providers(new AiProperties.OpenAi(
-                false,
-                "",
-                URI.create("https://api.openai.com"),
-                Duration.ofSeconds(60)
-        ));
+        return new AiProperties.Providers(
+                new AiProperties.OpenAi(
+                        false,
+                        "",
+                        URI.create("https://api.openai.com"),
+                        Duration.ofSeconds(60)
+                ),
+                new AiProperties.Anthropic(
+                        false,
+                        "",
+                        URI.create("https://api.anthropic.com"),
+                        Duration.ofSeconds(60),
+                        "2023-06-01"
+                )
+        );
     }
 
     private static AiProperties.Profile profile(

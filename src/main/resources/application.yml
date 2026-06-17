@@ -127,6 +127,12 @@ app:
         api-key: ${OPENAI_API_KEY:}
         base-url: https://api.openai.com
         timeout: 60s
+      anthropic:
+        enabled: false
+        api-key: ${ANTHROPIC_API_KEY:}
+        base-url: https://api.anthropic.com
+        timeout: 60s
+        anthropic-version: "2023-06-01"
 
     mode-selection:
       standard-auto-max-tokens: 50000

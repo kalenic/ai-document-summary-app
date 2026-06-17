@@ -57,6 +57,14 @@ class DefaultAiClientRouterTest {
         assertThat(router.clientFor(AiProvider.OPENAI)).isSameAs(openAiClient);
     }
 
+    @Test
+    void anthropicClientIsSelectedForAnthropicWhenFakeDisabledAndAnthropicClientAvailable() {
+        AiClient anthropicClient = new StubClient(AiProvider.ANTHROPIC, true);
+        DefaultAiClientRouter router = new DefaultAiClientRouter(List.of(anthropicClient));
+
+        assertThat(router.clientFor(AiProvider.ANTHROPIC)).isSameAs(anthropicClient);
+    }
+
     private static final class StubClient implements AiClient {
         private final AiProvider provider;
         private final boolean supports;
