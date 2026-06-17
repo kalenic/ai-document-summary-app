@@ -1,13 +1,18 @@
 package com.example.documentsummary.processing;
 
+import com.example.documentsummary.ai.exception.AiProfileUnavailableException;
+import com.example.documentsummary.ai.exception.DocumentTooLargeForAiProfileException;
+import com.example.documentsummary.ai.model.AiProvider;
+import com.example.documentsummary.ai.model.AiSummaryMode;
+import com.example.documentsummary.ai.plan.AiPlanningInput;
+import com.example.documentsummary.ai.plan.AiProcessingPlan;
+import com.example.documentsummary.ai.plan.AiProcessingPlanFactory;
 import com.example.documentsummary.processing.token.TokenEstimate;
 import com.example.documentsummary.chunking.DocumentChunker;
 import com.example.documentsummary.chunking.exception.DocumentTooLargeForChunkingException;
-import com.example.documentsummary.chunking.model.ChunkingPlan;
 import com.example.documentsummary.chunking.model.ChunkingResult;
 import com.example.documentsummary.common.SafeErrorMessageResolver;
 import com.example.documentsummary.common.WorkerIdentityProvider;
-import com.example.documentsummary.config.ChunkingProperties;
 import com.example.documentsummary.config.ProcessingLimitProperties;
 import com.example.documentsummary.extraction.DocumentExtractor;
 import com.example.documentsummary.extraction.exception.CorruptedDocumentException;
@@ -51,6 +56,10 @@ public class SummarizationJobProcessor {
     private static final String AI_NOT_IMPLEMENTED_MESSAGE = "AI summarization is not implemented yet.";
     private static final String DOCUMENT_TOO_LARGE_MESSAGE =
             "The document is too large to process with the current limits.";
+    private static final String DOCUMENT_TOO_LARGE_FOR_PROFILE_MESSAGE =
+            "The document is too large to process with the selected AI profile.";
+    private static final String AI_PROFILE_UNAVAILABLE_MESSAGE =
+            "No AI processing profile is available for the selected mode.";
     private static final String PROCESSING_TIMEOUT_MESSAGE =
             "The job did not finish within the allowed processing time.";
 
@@ -65,7 +74,7 @@ public class SummarizationJobProcessor {
     private final TokenEstimator tokenEstimator;
     private final ProcessingLimitPolicy processingLimitPolicy;
     private final ProcessingLimitProperties processingLimitProperties;
-    private final ChunkingProperties chunkingProperties;
+    private final AiProcessingPlanFactory aiProcessingPlanFactory;
     private final DocumentChunker documentChunker;
     private final Clock clock;
 
@@ -81,7 +90,7 @@ public class SummarizationJobProcessor {
             TokenEstimator tokenEstimator,
             ProcessingLimitPolicy processingLimitPolicy,
             ProcessingLimitProperties processingLimitProperties,
-            ChunkingProperties chunkingProperties,
+            AiProcessingPlanFactory aiProcessingPlanFactory,
             DocumentChunker documentChunker,
             Clock clock
     ) {
@@ -96,7 +105,7 @@ public class SummarizationJobProcessor {
         this.tokenEstimator = tokenEstimator;
         this.processingLimitPolicy = processingLimitPolicy;
         this.processingLimitProperties = processingLimitProperties;
-        this.chunkingProperties = chunkingProperties;
+        this.aiProcessingPlanFactory = aiProcessingPlanFactory;
         this.documentChunker = documentChunker;
         this.clock = clock;
     }
@@ -147,6 +156,7 @@ public class SummarizationJobProcessor {
                             null,
                             null,
                             null,
+                            null,
                             null
                     );
                     terminal = true;
@@ -172,6 +182,7 @@ public class SummarizationJobProcessor {
                         processProcessableDocument(
                                 jobId,
                                 deadline,
+                                job,
                                 normalizedText,
                                 metrics,
                                 extractedDocument
@@ -188,6 +199,7 @@ public class SummarizationJobProcessor {
                     null,
                     null,
                     null,
+                    null,
                     null
             );
             terminal = true;
@@ -196,6 +208,7 @@ public class SummarizationJobProcessor {
                     jobId,
                     SummaryJobErrorCode.UNSUPPORTED_FILE_TYPE,
                     safeErrorMessageResolver.resolve(SummaryJobErrorCode.UNSUPPORTED_FILE_TYPE),
+                    null,
                     null,
                     null,
                     null,
@@ -210,6 +223,7 @@ public class SummarizationJobProcessor {
                     null,
                     null,
                     null,
+                    null,
                     null
             );
             terminal = true;
@@ -218,6 +232,7 @@ public class SummarizationJobProcessor {
                     jobId,
                     SummaryJobErrorCode.EXTRACTION_FAILED,
                     safeErrorMessageResolver.resolve(SummaryJobErrorCode.EXTRACTION_FAILED),
+                    null,
                     null,
                     null,
                     null,
@@ -232,6 +247,7 @@ public class SummarizationJobProcessor {
                     null,
                     null,
                     null,
+                    null,
                     null
             );
             terminal = true;
@@ -240,6 +256,7 @@ public class SummarizationJobProcessor {
                     jobId,
                     SummaryJobErrorCode.PROCESSING_TIMEOUT,
                     PROCESSING_TIMEOUT_MESSAGE,
+                    null,
                     null,
                     null,
                     null,
@@ -254,6 +271,7 @@ public class SummarizationJobProcessor {
                     null,
                     null,
                     null,
+                    null,
                     null
             );
             terminal = true;
@@ -263,6 +281,7 @@ public class SummarizationJobProcessor {
                     jobId,
                     SummaryJobErrorCode.INTERNAL_ERROR,
                     safeErrorMessageResolver.resolve(SummaryJobErrorCode.INTERNAL_ERROR),
+                    null,
                     null,
                     null,
                     null,
@@ -279,6 +298,7 @@ public class SummarizationJobProcessor {
     private void processProcessableDocument(
             UUID jobId,
             ProcessingDeadline deadline,
+            ProcessingJobSnapshot job,
             NormalizedText normalizedText,
             ContentMetrics metrics,
             ExtractedDocument extractedDocument
@@ -303,6 +323,7 @@ public class SummarizationJobProcessor {
                     metrics,
                     processingTokenEstimate,
                     null,
+                    null,
                     null
             );
             return;
@@ -310,15 +331,17 @@ public class SummarizationJobProcessor {
 
         deadline.checkNotExpired();
 
-        ChunkingPlan chunkingPlan = new ChunkingPlan(
-                chunkingProperties.maxTokensPerChunk(),
-                chunkingProperties.overlapTokens(),
-                processingLimitProperties.maxChunks(),
-                processingLimitProperties.maxAiCallsPerJob()
-        );
-
+        AiProcessingPlan aiProcessingPlan = null;
         try {
-            ChunkingResult chunkingResult = documentChunker.chunk(normalizedText.value(), chunkingPlan);
+            aiProcessingPlan = aiProcessingPlanFactory.createPlan(
+                    new AiPlanningInput(
+                            job.requestedMode(),
+                            job.selectionType(),
+                            metrics,
+                            processingTokenEstimate
+                    )
+            );
+            ChunkingResult chunkingResult = documentChunker.chunk(normalizedText.value(), aiProcessingPlan.chunkingPlan());
 
             deadline.checkNotExpired();
 
@@ -329,7 +352,30 @@ public class SummarizationJobProcessor {
                     metrics,
                     processingTokenEstimate,
                     chunkingResult.chunks().size(),
-                    chunkingResult.estimatedAiCallCount()
+                    chunkingResult.estimatedAiCallCount(),
+                    aiProcessingPlan
+            );
+        } catch (DocumentTooLargeForAiProfileException e) {
+            markTerminalFailure(
+                    jobId,
+                    SummaryJobErrorCode.DOCUMENT_TOO_LARGE_TO_PROCESS,
+                    DOCUMENT_TOO_LARGE_FOR_PROFILE_MESSAGE,
+                    metrics,
+                    processingTokenEstimate,
+                    null,
+                    null,
+                    null
+            );
+        } catch (AiProfileUnavailableException e) {
+            markTerminalFailure(
+                    jobId,
+                    SummaryJobErrorCode.AI_PROVIDER_UNAVAILABLE,
+                    AI_PROFILE_UNAVAILABLE_MESSAGE,
+                    metrics,
+                    processingTokenEstimate,
+                    null,
+                    null,
+                    null
             );
         } catch (DocumentTooLargeForChunkingException e) {
             markTerminalFailure(
@@ -339,7 +385,8 @@ public class SummarizationJobProcessor {
                     metrics,
                     processingTokenEstimate,
                     null,
-                    null
+                    null,
+                    aiProcessingPlan
             );
         }
     }
@@ -351,8 +398,13 @@ public class SummarizationJobProcessor {
             ContentMetrics metrics,
             TokenEstimate tokenEstimate,
             Integer chunkCount,
-            Integer aiCallCount
+            Integer aiCallCount,
+            AiProcessingPlan aiProcessingPlan
     ) {
+        AiSummaryMode selectedMode = aiProcessingPlan == null ? null : aiProcessingPlan.selectedMode();
+        AiProvider selectedProvider = aiProcessingPlan == null ? null : aiProcessingPlan.profile().provider();
+        String selectedModel = aiProcessingPlan == null ? null : aiProcessingPlan.profile().model();
+
         TokenEstimate estimateToStore = tokenEstimate;
 
         if (estimateToStore == null && metrics != null) {
@@ -366,9 +418,9 @@ public class SummarizationJobProcessor {
                 estimateToStore,
                 chunkCount,
                 aiCallCount,
-                null,
-                null,
-                null
+                selectedMode,
+                selectedProvider,
+                selectedModel
         ));
     }
 

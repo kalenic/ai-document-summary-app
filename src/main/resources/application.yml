@@ -134,24 +134,24 @@ app:
         priority: 1
         enabled: true
 
-      - profile-id: deep-anthropic-claude-3-7-sonnet
+      - profile-id: deep-analysis-openai-gpt-4o
         mode: DEEP_ANALYSIS
-        provider: ANTHROPIC
-        model: claude-3-7-sonnet
-        max-input-tokens: 180000
+        provider: OPENAI
+        model: gpt-4o
+        max-input-tokens: 200000
         max-output-tokens: 4000
-        max-tokens-per-chunk: 12000
+        max-tokens-per-chunk: 16000
         chunk-overlap-tokens: 500
         priority: 1
         enabled: true
 
-      - profile-id: enterprise-google-gemini-1-5-pro
+      - profile-id: enterprise-long-google-placeholder
         mode: ENTERPRISE_LONG
         provider: GOOGLE_GEMINI
-        model: gemini-1.5-pro
-        max-input-tokens: 1000000
-        max-output-tokens: 6000
-        max-tokens-per-chunk: 30000
+        model: enterprise-placeholder-model
+        max-input-tokens: 250000
+        max-output-tokens: 8000
+        max-tokens-per-chunk: 20000
         chunk-overlap-tokens: 800
         priority: 1
         enabled: true

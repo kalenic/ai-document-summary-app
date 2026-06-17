@@ -190,6 +190,34 @@ class SummaryJobServiceIntegrationTest extends PostgresIntegrationTest {
     }
 
     @Test
+    void failedJobStoresSelectedAiFieldsWhenProvided() {
+        UUID jobId = UUID.randomUUID();
+        ContentMetrics metrics = new ContentMetrics(100, 80, 20, 25);
+
+        summaryJobService.createPendingJob(sampleCommand(jobId));
+        summaryJobService.tryClaimForProcessing(jobId, "worker-1");
+        summaryJobService.markFailed(jobId, new FailJobCommand(
+                SummaryJobErrorCode.AI_PROCESSING_FAILED,
+                "AI processing failed",
+                metrics,
+                new TokenEstimate(25),
+                3,
+                4,
+                AiSummaryMode.DEEP_ANALYSIS,
+                AiProvider.OPENAI,
+                "gpt-4o"
+        ));
+
+        var storedJob = requireStoredJob(jobId);
+        assertThat(storedJob.getSelectedMode()).isEqualTo(AiSummaryMode.DEEP_ANALYSIS);
+        assertThat(storedJob.getSelectedAiProvider()).isEqualTo(AiProvider.OPENAI);
+        assertThat(storedJob.getSelectedAiModel()).isEqualTo("gpt-4o");
+        assertThat(storedJob.getEstimatedInputTokens()).isEqualTo(25);
+        assertThat(storedJob.getChunkCount()).isEqualTo(3);
+        assertThat(storedJob.getAiCallCount()).isEqualTo(4);
+    }
+
+    @Test
     void getJobStatusThrowsForUnknownJob() {
         assertThatThrownBy(() -> summaryJobService.getJobStatus(UUID.randomUUID()))
                 .isInstanceOf(JobNotFoundException.class);

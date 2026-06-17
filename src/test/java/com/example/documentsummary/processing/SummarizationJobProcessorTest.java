@@ -1,5 +1,13 @@
 package com.example.documentsummary.processing;
 
+import com.example.documentsummary.ai.exception.AiProfileUnavailableException;
+import com.example.documentsummary.ai.exception.DocumentTooLargeForAiProfileException;
+import com.example.documentsummary.ai.model.AiProvider;
+import com.example.documentsummary.ai.model.AiSummaryMode;
+import com.example.documentsummary.ai.plan.AiPlanningInput;
+import com.example.documentsummary.ai.plan.AiProcessingPlan;
+import com.example.documentsummary.ai.plan.AiProcessingPlanFactory;
+import com.example.documentsummary.ai.profile.AiProfile;
 import com.example.documentsummary.chunking.DocumentChunker;
 import com.example.documentsummary.chunking.exception.DocumentTooLargeForChunkingException;
 import com.example.documentsummary.chunking.model.ChunkingPlan;
@@ -7,7 +15,6 @@ import com.example.documentsummary.chunking.model.ChunkingResult;
 import com.example.documentsummary.chunking.model.DocumentChunk;
 import com.example.documentsummary.common.SafeErrorMessageResolver;
 import com.example.documentsummary.common.WorkerIdentityProvider;
-import com.example.documentsummary.config.ChunkingProperties;
 import com.example.documentsummary.config.ProcessingLimitProperties;
 import com.example.documentsummary.extraction.DocumentExtractor;
 import com.example.documentsummary.extraction.exception.DocumentExtractionException;
@@ -97,6 +104,9 @@ class SummarizationJobProcessorTest {
     private ProcessingLimitPolicy processingLimitPolicy;
 
     @Mock
+    private AiProcessingPlanFactory aiProcessingPlanFactory;
+
+    @Mock
     private DocumentChunker documentChunker;
 
     @TempDir
@@ -111,8 +121,6 @@ class SummarizationJobProcessorTest {
             120,
             Duration.ofMinutes(20)
     );
-
-    private final ChunkingProperties chunkingProperties = new ChunkingProperties(12_000, 0);
 
     private SummarizationJobProcessor processor;
     private UUID jobId;
@@ -132,7 +140,7 @@ class SummarizationJobProcessorTest {
                 tokenEstimator,
                 processingLimitPolicy,
                 processingLimitProperties,
-                chunkingProperties,
+                aiProcessingPlanFactory,
                 documentChunker,
                 Clock.fixed(TestClockConfig.FIXED_INSTANT, ZoneOffset.UTC)
         );
@@ -226,6 +234,7 @@ class SummarizationJobProcessorTest {
         stubExtraction(extractedDocument);
         ContentMetrics metrics = new ContentMetrics(55, 400, 60, 100);
         TokenEstimate tokenEstimate = new TokenEstimate(100);
+        AiProcessingPlan plan = defaultPlan(12_000, 300);
         ChunkingResult chunkingResult = new ChunkingResult(
                 List.of(new DocumentChunk(0, "chunk-one", 100)),
                 1
@@ -236,12 +245,14 @@ class SummarizationJobProcessorTest {
         when(tokenEstimator.estimate(any())).thenReturn(tokenEstimate);
         when(processingLimitPolicy.evaluate(any(ProcessingLimitInput.class)))
                 .thenReturn(ProcessingLimitDecision.ALLOWED);
+        when(aiProcessingPlanFactory.createPlan(any(AiPlanningInput.class))).thenReturn(plan);
         when(documentChunker.chunk(any(), any(ChunkingPlan.class))).thenReturn(chunkingResult);
 
         processor.process(jobId);
 
         verify(tokenEstimator).estimate(extractedDocument.text());
         verify(processingLimitPolicy).evaluate(any(ProcessingLimitInput.class));
+        verify(aiProcessingPlanFactory).createPlan(any(AiPlanningInput.class));
         verify(documentChunker).chunk(eq(extractedDocument.text()), any(ChunkingPlan.class));
 
         ArgumentCaptor<FailJobCommand> commandCaptor = ArgumentCaptor.forClass(FailJobCommand.class);
@@ -253,7 +264,120 @@ class SummarizationJobProcessorTest {
         assertThat(command.tokenEstimate().estimatedInputTokens()).isEqualTo(100);
         assertThat(command.chunkCount()).isEqualTo(1);
         assertThat(command.aiCallCount()).isEqualTo(1);
+        assertThat(command.selectedMode()).isEqualTo(AiSummaryMode.DEEP_ANALYSIS);
+        assertThat(command.selectedProvider()).isEqualTo(AiProvider.OPENAI);
+        assertThat(command.selectedModel()).isEqualTo("test-model");
         verify(temporaryFileStorage).delete("local", jobSnapshot.storageKey());
+    }
+
+    @Test
+    void processableContentUsesAiProcessingPlanFactory() throws Exception {
+        stubProcessableInputs();
+        ContentMetrics metrics = new ContentMetrics(55, 400, 60, 100);
+        TokenEstimate tokenEstimate = new TokenEstimate(100);
+        when(contentMetricsCalculator.calculate(any())).thenReturn(metrics);
+        when(minimumContentPolicy.evaluate(metrics)).thenReturn(MinimumContentDecision.PROCESSABLE);
+        when(tokenEstimator.estimate(any())).thenReturn(tokenEstimate);
+        when(processingLimitPolicy.evaluate(any(ProcessingLimitInput.class))).thenReturn(ProcessingLimitDecision.ALLOWED);
+        when(aiProcessingPlanFactory.createPlan(any(AiPlanningInput.class))).thenReturn(defaultPlan(12_000, 300));
+        when(documentChunker.chunk(any(), any(ChunkingPlan.class)))
+                .thenReturn(new ChunkingResult(List.of(new DocumentChunk(0, "chunk", 10)), 1));
+
+        processor.process(jobId);
+
+        ArgumentCaptor<AiPlanningInput> inputCaptor = ArgumentCaptor.forClass(AiPlanningInput.class);
+        verify(aiProcessingPlanFactory).createPlan(inputCaptor.capture());
+        AiPlanningInput input = inputCaptor.getValue();
+        assertThat(input.requestedMode()).isEqualTo(jobSnapshot.requestedMode());
+        assertThat(input.selectionType()).isEqualTo(jobSnapshot.selectionType());
+        assertThat(input.contentMetrics()).isEqualTo(metrics);
+        assertThat(input.tokenEstimate()).isEqualTo(tokenEstimate);
+    }
+
+    @Test
+    void processableContentUsesPlanChunkingPlan() throws Exception {
+        stubProcessableInputs();
+        ContentMetrics metrics = new ContentMetrics(55, 400, 60, 100);
+        when(contentMetricsCalculator.calculate(any())).thenReturn(metrics);
+        when(minimumContentPolicy.evaluate(metrics)).thenReturn(MinimumContentDecision.PROCESSABLE);
+        when(tokenEstimator.estimate(any())).thenReturn(new TokenEstimate(100));
+        when(processingLimitPolicy.evaluate(any(ProcessingLimitInput.class))).thenReturn(ProcessingLimitDecision.ALLOWED);
+        when(aiProcessingPlanFactory.createPlan(any(AiPlanningInput.class))).thenReturn(defaultPlan(777, 22));
+        when(documentChunker.chunk(any(), any(ChunkingPlan.class)))
+                .thenReturn(new ChunkingResult(List.of(new DocumentChunk(0, "chunk", 10)), 1));
+
+        processor.process(jobId);
+
+        ArgumentCaptor<ChunkingPlan> planCaptor = ArgumentCaptor.forClass(ChunkingPlan.class);
+        verify(documentChunker).chunk(eq("processable text"), planCaptor.capture());
+        assertThat(planCaptor.getValue().maxTokensPerChunk()).isEqualTo(777);
+        assertThat(planCaptor.getValue().overlapTokens()).isEqualTo(22);
+    }
+
+    @Test
+    void processableContentTemporaryFailureStoresSelectedAiFields() throws Exception {
+        stubProcessableInputs();
+        ContentMetrics metrics = new ContentMetrics(55, 400, 60, 100);
+        when(contentMetricsCalculator.calculate(any())).thenReturn(metrics);
+        when(minimumContentPolicy.evaluate(metrics)).thenReturn(MinimumContentDecision.PROCESSABLE);
+        when(tokenEstimator.estimate(any())).thenReturn(new TokenEstimate(100));
+        when(processingLimitPolicy.evaluate(any(ProcessingLimitInput.class))).thenReturn(ProcessingLimitDecision.ALLOWED);
+        when(aiProcessingPlanFactory.createPlan(any(AiPlanningInput.class))).thenReturn(defaultPlan(777, 22));
+        when(documentChunker.chunk(any(), any(ChunkingPlan.class)))
+                .thenReturn(new ChunkingResult(List.of(new DocumentChunk(0, "chunk", 10)), 2));
+
+        processor.process(jobId);
+
+        ArgumentCaptor<FailJobCommand> commandCaptor = ArgumentCaptor.forClass(FailJobCommand.class);
+        verify(summaryJobService).markFailed(eq(jobId), commandCaptor.capture());
+        FailJobCommand command = commandCaptor.getValue();
+        assertThat(command.selectedMode()).isEqualTo(AiSummaryMode.DEEP_ANALYSIS);
+        assertThat(command.selectedProvider()).isEqualTo(AiProvider.OPENAI);
+        assertThat(command.selectedModel()).isEqualTo("test-model");
+    }
+
+    @Test
+    void aiProfileUnavailableMarksFailedWithAiProviderUnavailable() throws Exception {
+        stubProcessableInputs();
+        ContentMetrics metrics = new ContentMetrics(55, 400, 60, 100);
+        when(contentMetricsCalculator.calculate(any())).thenReturn(metrics);
+        when(minimumContentPolicy.evaluate(metrics)).thenReturn(MinimumContentDecision.PROCESSABLE);
+        when(tokenEstimator.estimate(any())).thenReturn(new TokenEstimate(100));
+        when(processingLimitPolicy.evaluate(any(ProcessingLimitInput.class))).thenReturn(ProcessingLimitDecision.ALLOWED);
+        when(aiProcessingPlanFactory.createPlan(any(AiPlanningInput.class)))
+                .thenThrow(new AiProfileUnavailableException("none"));
+
+        processor.process(jobId);
+
+        ArgumentCaptor<FailJobCommand> commandCaptor = ArgumentCaptor.forClass(FailJobCommand.class);
+        verify(summaryJobService).markFailed(eq(jobId), commandCaptor.capture());
+        FailJobCommand command = commandCaptor.getValue();
+        assertThat(command.errorCode()).isEqualTo(SummaryJobErrorCode.AI_PROVIDER_UNAVAILABLE);
+        assertThat(command.contentMetrics()).isEqualTo(metrics);
+        assertThat(command.tokenEstimate().estimatedInputTokens()).isEqualTo(100);
+        verify(documentChunker, never()).chunk(any(), any());
+    }
+
+    @Test
+    void documentTooLargeForAiProfileMarksFailed() throws Exception {
+        stubProcessableInputs();
+        ContentMetrics metrics = new ContentMetrics(55, 400, 60, 100);
+        when(contentMetricsCalculator.calculate(any())).thenReturn(metrics);
+        when(minimumContentPolicy.evaluate(metrics)).thenReturn(MinimumContentDecision.PROCESSABLE);
+        when(tokenEstimator.estimate(any())).thenReturn(new TokenEstimate(100));
+        when(processingLimitPolicy.evaluate(any(ProcessingLimitInput.class))).thenReturn(ProcessingLimitDecision.ALLOWED);
+        when(aiProcessingPlanFactory.createPlan(any(AiPlanningInput.class)))
+                .thenThrow(new DocumentTooLargeForAiProfileException("too large"));
+
+        processor.process(jobId);
+
+        ArgumentCaptor<FailJobCommand> commandCaptor = ArgumentCaptor.forClass(FailJobCommand.class);
+        verify(summaryJobService).markFailed(eq(jobId), commandCaptor.capture());
+        FailJobCommand command = commandCaptor.getValue();
+        assertThat(command.errorCode()).isEqualTo(SummaryJobErrorCode.DOCUMENT_TOO_LARGE_TO_PROCESS);
+        assertThat(command.contentMetrics()).isEqualTo(metrics);
+        assertThat(command.tokenEstimate().estimatedInputTokens()).isEqualTo(100);
+        verify(documentChunker, never()).chunk(any(), any());
     }
 
     @Test
@@ -295,6 +419,7 @@ class SummarizationJobProcessorTest {
         when(tokenEstimator.estimate(any())).thenReturn(new TokenEstimate(100));
         when(processingLimitPolicy.evaluate(any(ProcessingLimitInput.class)))
                 .thenReturn(ProcessingLimitDecision.ALLOWED);
+        when(aiProcessingPlanFactory.createPlan(any(AiPlanningInput.class))).thenReturn(defaultPlan(12_000, 300));
         when(documentChunker.chunk(any(), any(ChunkingPlan.class)))
                 .thenThrow(new DocumentTooLargeForChunkingException("too many chunks"));
 
@@ -307,6 +432,9 @@ class SummarizationJobProcessorTest {
         assertThat(commandCaptor.getValue().tokenEstimate().estimatedInputTokens()).isEqualTo(100);
         assertThat(commandCaptor.getValue().chunkCount()).isNull();
         assertThat(commandCaptor.getValue().aiCallCount()).isNull();
+        assertThat(commandCaptor.getValue().selectedMode()).isEqualTo(AiSummaryMode.DEEP_ANALYSIS);
+        assertThat(commandCaptor.getValue().selectedProvider()).isEqualTo(AiProvider.OPENAI);
+        assertThat(commandCaptor.getValue().selectedModel()).isEqualTo("test-model");
     }
 
     @Test
@@ -323,7 +451,7 @@ class SummarizationJobProcessorTest {
                 tokenEstimator,
                 processingLimitPolicy,
                 processingLimitProperties,
-                chunkingProperties,
+                aiProcessingPlanFactory,
                 documentChunker,
                 new ExpiringClock(TestClockConfig.FIXED_INSTANT, 2)
         );
@@ -375,6 +503,36 @@ class SummarizationJobProcessorTest {
         Files.writeString(workingFile, "content");
         when(temporaryFileStorage.prepareForProcessing("local", jobSnapshot.storageKey()))
                 .thenReturn(new ProcessingInputFile(workingFile, "local", jobSnapshot.storageKey()));
+    }
+
+    private void stubProcessableInputs() throws Exception {
+        stubExtraction(new ExtractedDocument(
+                "processable text",
+                false,
+                new DocumentExtractionMetadata("text/plain", null, 55)
+        ));
+    }
+
+    private AiProcessingPlan defaultPlan(int maxTokensPerChunk, int overlapTokens) {
+        AiProfile profile = new AiProfile(
+                "test-profile",
+                AiSummaryMode.DEEP_ANALYSIS,
+                AiProvider.OPENAI,
+                "test-model",
+                200_000,
+                4_000,
+                maxTokensPerChunk,
+                overlapTokens,
+                1,
+                true
+        );
+        ChunkingPlan chunkingPlan = new ChunkingPlan(
+                maxTokensPerChunk,
+                overlapTokens,
+                processingLimitProperties.maxChunks(),
+                processingLimitProperties.maxAiCallsPerJob()
+        );
+        return new AiProcessingPlan(AiSummaryMode.DEEP_ANALYSIS, jobSnapshot.selectionType(), profile, chunkingPlan);
     }
 
     private void verifyFailure(SummaryJobErrorCode errorCode) {
