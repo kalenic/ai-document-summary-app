@@ -49,6 +49,14 @@ class DefaultAiClientRouterTest {
                 .hasMessage("provider must not be null");
     }
 
+    @Test
+    void openAiClientIsSelectedForOpenAiWhenFakeDisabledAndOpenAiClientAvailable() {
+        AiClient openAiClient = new StubClient(AiProvider.OPENAI, true);
+        DefaultAiClientRouter router = new DefaultAiClientRouter(List.of(openAiClient));
+
+        assertThat(router.clientFor(AiProvider.OPENAI)).isSameAs(openAiClient);
+    }
+
     private static final class StubClient implements AiClient {
         private final AiProvider provider;
         private final boolean supports;

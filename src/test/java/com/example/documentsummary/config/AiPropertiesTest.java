@@ -7,6 +7,8 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.context.annotation.Configuration;
 
+import java.time.Duration;
+
 import static org.assertj.core.api.Assertions.assertThat;
 
 class AiPropertiesTest {
@@ -15,6 +17,10 @@ class AiPropertiesTest {
             .withUserConfiguration(TestConfig.class)
             .withPropertyValues(
                     "app.ai.fake.enabled=true",
+                    "app.ai.providers.openai.enabled=false",
+                    "app.ai.providers.openai.api-key=",
+                    "app.ai.providers.openai.base-url=https://api.openai.com",
+                    "app.ai.providers.openai.timeout=60s",
                     "app.ai.mode-selection.standard-auto-max-tokens=50000",
                     "app.ai.mode-selection.deep-analysis-auto-max-tokens=150000",
                     "app.ai.profiles[0].profile-id=standard-openai-gpt-4o-mini",
@@ -37,6 +43,9 @@ class AiPropertiesTest {
             assertThat(properties.modeSelection().standardAutoMaxTokens()).isEqualTo(50000);
             assertThat(properties.modeSelection().deepAnalysisAutoMaxTokens()).isEqualTo(150000);
             assertThat(properties.fake().enabled()).isTrue();
+            assertThat(properties.providers().openai().enabled()).isFalse();
+            assertThat(properties.providers().openai().baseUrl()).hasToString("https://api.openai.com");
+            assertThat(properties.providers().openai().timeout()).isEqualTo(Duration.ofSeconds(60));
 
             assertThat(properties.profiles()).hasSize(1);
             AiProperties.Profile profile = properties.profiles().getFirst();

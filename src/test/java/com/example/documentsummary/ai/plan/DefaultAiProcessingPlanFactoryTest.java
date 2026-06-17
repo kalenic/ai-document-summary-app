@@ -192,8 +192,14 @@ class DefaultAiProcessingPlanFactoryTest {
 
     private static DefaultAiProcessingPlanFactory factoryWithProfiles(AiProfile... profiles) {
         AiProperties properties = new AiProperties(
-                new AiProperties.ModeSelection(50_000, 150_000),
                 new AiProperties.Fake(false),
+                new AiProperties.Providers(new AiProperties.OpenAi(
+                        false,
+                        "",
+                        java.net.URI.create("https://api.openai.com"),
+                        Duration.ofSeconds(60)
+                )),
+                new AiProperties.ModeSelection(50_000, 150_000),
                 List.of()
         );
         ProcessingLimitProperties limits = new ProcessingLimitProperties(

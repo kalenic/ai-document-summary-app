@@ -4,16 +4,32 @@ import com.example.documentsummary.ai.model.AiProvider;
 import com.example.documentsummary.ai.model.AiSummaryMode;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
+import java.net.URI;
+import java.time.Duration;
 import java.util.List;
 
 @ConfigurationProperties(prefix = "app.ai")
 public record AiProperties(
-        ModeSelection modeSelection,
         Fake fake,
+        Providers providers,
+        ModeSelection modeSelection,
         List<Profile> profiles
 ) {
     public record Fake(
             boolean enabled
+    ) {
+    }
+
+    public record Providers(
+            OpenAi openai
+    ) {
+    }
+
+    public record OpenAi(
+            boolean enabled,
+            String apiKey,
+            URI baseUrl,
+            Duration timeout
     ) {
     }
 

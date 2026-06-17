@@ -5,6 +5,8 @@ import com.example.documentsummary.ai.model.AiSummaryMode;
 import com.example.documentsummary.config.AiProperties;
 import org.junit.jupiter.api.Test;
 
+import java.time.Duration;
+import java.net.URI;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -14,8 +16,9 @@ class ConfigBackedAiProfileRepositoryTest {
     @Test
     void returnsOnlyEnabledProfiles() {
         ConfigBackedAiProfileRepository repository = new ConfigBackedAiProfileRepository(new AiProperties(
-                modeSelection(),
                 fake(),
+                providers(),
+                modeSelection(),
                 List.of(
                         profile("enabled", AiSummaryMode.STANDARD, 1, true),
                         profile("disabled", AiSummaryMode.STANDARD, 2, false)
@@ -30,8 +33,9 @@ class ConfigBackedAiProfileRepositoryTest {
     @Test
     void sortsByPriorityAscending() {
         ConfigBackedAiProfileRepository repository = new ConfigBackedAiProfileRepository(new AiProperties(
-                modeSelection(),
                 fake(),
+                providers(),
+                modeSelection(),
                 List.of(
                         profile("p3", AiSummaryMode.STANDARD, 3, true),
                         profile("p1", AiSummaryMode.STANDARD, 1, true),
@@ -47,8 +51,9 @@ class ConfigBackedAiProfileRepositoryTest {
     @Test
     void tieBreaksByProfileId() {
         ConfigBackedAiProfileRepository repository = new ConfigBackedAiProfileRepository(new AiProperties(
-                modeSelection(),
                 fake(),
+                providers(),
+                modeSelection(),
                 List.of(
                         profile("b", AiSummaryMode.STANDARD, 1, true),
                         profile("a", AiSummaryMode.STANDARD, 1, true)
@@ -63,8 +68,9 @@ class ConfigBackedAiProfileRepositoryTest {
     @Test
     void filtersByMode() {
         ConfigBackedAiProfileRepository repository = new ConfigBackedAiProfileRepository(new AiProperties(
-                modeSelection(),
                 fake(),
+                providers(),
+                modeSelection(),
                 List.of(
                         profile("standard", AiSummaryMode.STANDARD, 1, true),
                         profile("deep", AiSummaryMode.DEEP_ANALYSIS, 1, true)
@@ -79,8 +85,9 @@ class ConfigBackedAiProfileRepositoryTest {
     @Test
     void returnsEmptyListWhenProfilesAreNull() {
         ConfigBackedAiProfileRepository repository = new ConfigBackedAiProfileRepository(new AiProperties(
-                modeSelection(),
                 fake(),
+                providers(),
+                modeSelection(),
                 null
         ));
 
@@ -94,6 +101,15 @@ class ConfigBackedAiProfileRepositoryTest {
 
     private static AiProperties.Fake fake() {
         return new AiProperties.Fake(true);
+    }
+
+    private static AiProperties.Providers providers() {
+        return new AiProperties.Providers(new AiProperties.OpenAi(
+                false,
+                "",
+                URI.create("https://api.openai.com"),
+                Duration.ofSeconds(60)
+        ));
     }
 
     private static AiProperties.Profile profile(

@@ -121,6 +121,13 @@ app:
     fake:
       enabled: true
 
+    providers:
+      openai:
+        enabled: false
+        api-key: ${OPENAI_API_KEY:}
+        base-url: https://api.openai.com
+        timeout: 60s
+
     mode-selection:
       standard-auto-max-tokens: 50000
       deep-analysis-auto-max-tokens: 150000
