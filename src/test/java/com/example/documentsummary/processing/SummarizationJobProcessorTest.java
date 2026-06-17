@@ -1,7 +1,13 @@
 package com.example.documentsummary.processing;
 
+import com.example.documentsummary.ai.exception.AiClientException;
+import com.example.documentsummary.ai.exception.AiClientRateLimitException;
+import com.example.documentsummary.ai.exception.AiClientUnavailableException;
+import com.example.documentsummary.ai.exception.AiGenerationException;
 import com.example.documentsummary.ai.exception.AiProfileUnavailableException;
 import com.example.documentsummary.ai.exception.DocumentTooLargeForAiProfileException;
+import com.example.documentsummary.ai.summary.SummaryGenerationService;
+import com.example.documentsummary.ai.summary.model.GeneratedSummary;
 import com.example.documentsummary.ai.model.AiProvider;
 import com.example.documentsummary.ai.model.AiSummaryMode;
 import com.example.documentsummary.ai.plan.AiPlanningInput;
@@ -22,6 +28,7 @@ import com.example.documentsummary.extraction.model.DocumentExtractionInput;
 import com.example.documentsummary.extraction.model.DocumentExtractionMetadata;
 import com.example.documentsummary.extraction.model.ExtractedDocument;
 import com.example.documentsummary.job.SummaryJobService;
+import com.example.documentsummary.job.command.CompleteSummaryCommand;
 import com.example.documentsummary.job.command.FailJobCommand;
 import com.example.documentsummary.job.model.AiSelectionType;
 import com.example.documentsummary.job.model.SummaryJobErrorCode;
@@ -109,6 +116,9 @@ class SummarizationJobProcessorTest {
     @Mock
     private DocumentChunker documentChunker;
 
+    @Mock
+    private SummaryGenerationService summaryGenerationService;
+
     @TempDir
     Path tempDir;
 
@@ -142,6 +152,7 @@ class SummarizationJobProcessorTest {
                 processingLimitProperties,
                 aiProcessingPlanFactory,
                 documentChunker,
+                summaryGenerationService,
                 Clock.fixed(TestClockConfig.FIXED_INSTANT, ZoneOffset.UTC)
         );
 
@@ -225,7 +236,7 @@ class SummarizationJobProcessorTest {
     }
 
     @Test
-    void processableRunsLimitCheckAndChunkingBeforeTemporaryAiFailure() throws Exception {
+    void processableRunsLimitCheckChunkingAndSummaryGenerationBeforeCompletion() throws Exception {
         ExtractedDocument extractedDocument = new ExtractedDocument(
                 "This is enough text to be processable in a later phase.",
                 false,
@@ -239,6 +250,7 @@ class SummarizationJobProcessorTest {
                 List.of(new DocumentChunk(0, "chunk-one", 100)),
                 1
         );
+        GeneratedSummary generatedSummary = new GeneratedSummary("generated summary", 1);
 
         when(contentMetricsCalculator.calculate(any())).thenReturn(metrics);
         when(minimumContentPolicy.evaluate(metrics)).thenReturn(MinimumContentDecision.PROCESSABLE);
@@ -247,6 +259,8 @@ class SummarizationJobProcessorTest {
                 .thenReturn(ProcessingLimitDecision.ALLOWED);
         when(aiProcessingPlanFactory.createPlan(any(AiPlanningInput.class))).thenReturn(plan);
         when(documentChunker.chunk(any(), any(ChunkingPlan.class))).thenReturn(chunkingResult);
+        when(summaryGenerationService.generateSummary(eq(plan), eq(chunkingResult.chunks()), any()))
+                .thenReturn(generatedSummary);
 
         processor.process(jobId);
 
@@ -254,12 +268,12 @@ class SummarizationJobProcessorTest {
         verify(processingLimitPolicy).evaluate(any(ProcessingLimitInput.class));
         verify(aiProcessingPlanFactory).createPlan(any(AiPlanningInput.class));
         verify(documentChunker).chunk(eq(extractedDocument.text()), any(ChunkingPlan.class));
+        verify(summaryGenerationService).generateSummary(eq(plan), eq(chunkingResult.chunks()), any());
 
-        ArgumentCaptor<FailJobCommand> commandCaptor = ArgumentCaptor.forClass(FailJobCommand.class);
-        verify(summaryJobService).markFailed(eq(jobId), commandCaptor.capture());
-        FailJobCommand command = commandCaptor.getValue();
-        assertThat(command.errorCode()).isEqualTo(SummaryJobErrorCode.AI_PROCESSING_FAILED);
-        assertThat(command.safeErrorMessage()).isEqualTo("AI summarization is not implemented yet.");
+        ArgumentCaptor<CompleteSummaryCommand> commandCaptor = ArgumentCaptor.forClass(CompleteSummaryCommand.class);
+        verify(summaryJobService).markCompletedWithSummary(eq(jobId), commandCaptor.capture());
+        CompleteSummaryCommand command = commandCaptor.getValue();
+        assertThat(command.summaryText()).isEqualTo("generated summary");
         assertThat(command.contentMetrics()).isEqualTo(metrics);
         assertThat(command.tokenEstimate().estimatedInputTokens()).isEqualTo(100);
         assertThat(command.chunkCount()).isEqualTo(1);
@@ -267,6 +281,7 @@ class SummarizationJobProcessorTest {
         assertThat(command.selectedMode()).isEqualTo(AiSummaryMode.DEEP_ANALYSIS);
         assertThat(command.selectedProvider()).isEqualTo(AiProvider.OPENAI);
         assertThat(command.selectedModel()).isEqualTo("test-model");
+        verify(summaryJobService, never()).markFailed(eq(jobId), any());
         verify(temporaryFileStorage).delete("local", jobSnapshot.storageKey());
     }
 
@@ -282,6 +297,8 @@ class SummarizationJobProcessorTest {
         when(aiProcessingPlanFactory.createPlan(any(AiPlanningInput.class))).thenReturn(defaultPlan(12_000, 300));
         when(documentChunker.chunk(any(), any(ChunkingPlan.class)))
                 .thenReturn(new ChunkingResult(List.of(new DocumentChunk(0, "chunk", 10)), 1));
+        when(summaryGenerationService.generateSummary(any(), any(), any()))
+                .thenReturn(new GeneratedSummary("generated summary", 1));
 
         processor.process(jobId);
 
@@ -305,6 +322,8 @@ class SummarizationJobProcessorTest {
         when(aiProcessingPlanFactory.createPlan(any(AiPlanningInput.class))).thenReturn(defaultPlan(777, 22));
         when(documentChunker.chunk(any(), any(ChunkingPlan.class)))
                 .thenReturn(new ChunkingResult(List.of(new DocumentChunk(0, "chunk", 10)), 1));
+        when(summaryGenerationService.generateSummary(any(), any(), any()))
+                .thenReturn(new GeneratedSummary("generated summary", 1));
 
         processor.process(jobId);
 
@@ -315,25 +334,150 @@ class SummarizationJobProcessorTest {
     }
 
     @Test
-    void processableContentTemporaryFailureStoresSelectedAiFields() throws Exception {
+    void processableContentGeneratesSummaryAndCompletesJob() throws Exception {
+        stubProcessableInputs();
+        AiProcessingPlan plan = defaultPlan(777, 22);
+        ChunkingResult chunkingResult = new ChunkingResult(List.of(new DocumentChunk(0, "chunk", 10)), 2);
+        stubProcessablePipeline(plan, chunkingResult, new GeneratedSummary("generated summary", 2));
+
+        processor.process(jobId);
+
+        verify(summaryGenerationService).generateSummary(eq(plan), eq(chunkingResult.chunks()), any());
+        verify(summaryJobService).markCompletedWithSummary(eq(jobId), any(CompleteSummaryCommand.class));
+        verify(summaryJobService, never()).markFailed(eq(jobId), any());
+    }
+
+    @Test
+    void processableContentCompletionPersistsSelectedAiFields() throws Exception {
+        stubProcessableInputs();
+        AiProcessingPlan plan = defaultPlan(777, 22);
+        stubProcessablePipeline(
+                plan,
+                new ChunkingResult(List.of(new DocumentChunk(0, "chunk", 10)), 2),
+                new GeneratedSummary("generated summary", 2)
+        );
+
+        processor.process(jobId);
+
+        ArgumentCaptor<CompleteSummaryCommand> commandCaptor = ArgumentCaptor.forClass(CompleteSummaryCommand.class);
+        verify(summaryJobService).markCompletedWithSummary(eq(jobId), commandCaptor.capture());
+        CompleteSummaryCommand command = commandCaptor.getValue();
+        assertThat(command.selectedMode()).isEqualTo(AiSummaryMode.DEEP_ANALYSIS);
+        assertThat(command.selectedProvider()).isEqualTo(AiProvider.OPENAI);
+        assertThat(command.selectedModel()).isEqualTo("test-model");
+    }
+
+    @Test
+    void processableContentCompletionStoresChunkAndAiCallCounts() throws Exception {
+        stubProcessableInputs();
+        stubProcessablePipeline(
+                defaultPlan(777, 22),
+                new ChunkingResult(List.of(new DocumentChunk(0, "chunk", 10), new DocumentChunk(1, "chunk-two", 10)), 2),
+                new GeneratedSummary("generated summary", 3)
+        );
+
+        processor.process(jobId);
+
+        ArgumentCaptor<CompleteSummaryCommand> commandCaptor = ArgumentCaptor.forClass(CompleteSummaryCommand.class);
+        verify(summaryJobService).markCompletedWithSummary(eq(jobId), commandCaptor.capture());
+        CompleteSummaryCommand command = commandCaptor.getValue();
+        assertThat(command.chunkCount()).isEqualTo(2);
+        assertThat(command.aiCallCount()).isEqualTo(3);
+    }
+
+    @Test
+    void aiClientUnavailableMarksFailed() throws Exception {
         stubProcessableInputs();
         ContentMetrics metrics = new ContentMetrics(55, 400, 60, 100);
+        AiProcessingPlan plan = defaultPlan(12_000, 300);
         when(contentMetricsCalculator.calculate(any())).thenReturn(metrics);
         when(minimumContentPolicy.evaluate(metrics)).thenReturn(MinimumContentDecision.PROCESSABLE);
         when(tokenEstimator.estimate(any())).thenReturn(new TokenEstimate(100));
         when(processingLimitPolicy.evaluate(any(ProcessingLimitInput.class))).thenReturn(ProcessingLimitDecision.ALLOWED);
-        when(aiProcessingPlanFactory.createPlan(any(AiPlanningInput.class))).thenReturn(defaultPlan(777, 22));
+        when(aiProcessingPlanFactory.createPlan(any(AiPlanningInput.class))).thenReturn(plan);
         when(documentChunker.chunk(any(), any(ChunkingPlan.class)))
-                .thenReturn(new ChunkingResult(List.of(new DocumentChunk(0, "chunk", 10)), 2));
+                .thenReturn(new ChunkingResult(List.of(new DocumentChunk(0, "chunk", 10)), 1));
+        when(summaryGenerationService.generateSummary(any(), any(), any()))
+                .thenThrow(new AiClientUnavailableException("unavailable"));
 
         processor.process(jobId);
 
         ArgumentCaptor<FailJobCommand> commandCaptor = ArgumentCaptor.forClass(FailJobCommand.class);
         verify(summaryJobService).markFailed(eq(jobId), commandCaptor.capture());
         FailJobCommand command = commandCaptor.getValue();
+        assertThat(command.errorCode()).isEqualTo(SummaryJobErrorCode.AI_PROVIDER_UNAVAILABLE);
+        assertThat(command.contentMetrics()).isEqualTo(metrics);
+        assertThat(command.tokenEstimate().estimatedInputTokens()).isEqualTo(100);
+        assertThat(command.chunkCount()).isEqualTo(1);
         assertThat(command.selectedMode()).isEqualTo(AiSummaryMode.DEEP_ANALYSIS);
         assertThat(command.selectedProvider()).isEqualTo(AiProvider.OPENAI);
         assertThat(command.selectedModel()).isEqualTo("test-model");
+    }
+
+    @Test
+    void aiClientRateLimitedMarksFailed() throws Exception {
+        stubProcessableInputs();
+        ContentMetrics metrics = new ContentMetrics(55, 400, 60, 100);
+        when(contentMetricsCalculator.calculate(any())).thenReturn(metrics);
+        when(minimumContentPolicy.evaluate(metrics)).thenReturn(MinimumContentDecision.PROCESSABLE);
+        when(tokenEstimator.estimate(any())).thenReturn(new TokenEstimate(100));
+        when(processingLimitPolicy.evaluate(any(ProcessingLimitInput.class))).thenReturn(ProcessingLimitDecision.ALLOWED);
+        when(aiProcessingPlanFactory.createPlan(any(AiPlanningInput.class))).thenReturn(defaultPlan(12_000, 300));
+        when(documentChunker.chunk(any(), any(ChunkingPlan.class)))
+                .thenReturn(new ChunkingResult(List.of(new DocumentChunk(0, "chunk", 10)), 1));
+        when(summaryGenerationService.generateSummary(any(), any(), any()))
+                .thenThrow(new AiClientRateLimitException("rate limited"));
+
+        processor.process(jobId);
+
+        ArgumentCaptor<FailJobCommand> commandCaptor = ArgumentCaptor.forClass(FailJobCommand.class);
+        verify(summaryJobService).markFailed(eq(jobId), commandCaptor.capture());
+        FailJobCommand command = commandCaptor.getValue();
+        assertThat(command.errorCode()).isEqualTo(SummaryJobErrorCode.AI_PROVIDER_RATE_LIMITED);
+        assertThat(command.contentMetrics()).isEqualTo(metrics);
+        assertThat(command.selectedMode()).isEqualTo(AiSummaryMode.DEEP_ANALYSIS);
+    }
+
+    @Test
+    void aiGenerationFailureMarksFailed() throws Exception {
+        stubProcessableInputs();
+        when(contentMetricsCalculator.calculate(any())).thenReturn(new ContentMetrics(55, 400, 60, 100));
+        when(minimumContentPolicy.evaluate(any())).thenReturn(MinimumContentDecision.PROCESSABLE);
+        when(tokenEstimator.estimate(any())).thenReturn(new TokenEstimate(100));
+        when(processingLimitPolicy.evaluate(any(ProcessingLimitInput.class))).thenReturn(ProcessingLimitDecision.ALLOWED);
+        when(aiProcessingPlanFactory.createPlan(any(AiPlanningInput.class))).thenReturn(defaultPlan(12_000, 300));
+        when(documentChunker.chunk(any(), any(ChunkingPlan.class)))
+                .thenReturn(new ChunkingResult(List.of(new DocumentChunk(0, "chunk", 10)), 1));
+        when(summaryGenerationService.generateSummary(any(), any(), any()))
+                .thenThrow(new AiGenerationException("generation failed"));
+
+        processor.process(jobId);
+
+        ArgumentCaptor<FailJobCommand> commandCaptor = ArgumentCaptor.forClass(FailJobCommand.class);
+        verify(summaryJobService).markFailed(eq(jobId), commandCaptor.capture());
+        assertThat(commandCaptor.getValue().errorCode()).isEqualTo(SummaryJobErrorCode.AI_PROCESSING_FAILED);
+        assertThat(commandCaptor.getValue().selectedMode()).isEqualTo(AiSummaryMode.DEEP_ANALYSIS);
+    }
+
+    @Test
+    void aiClientGenericFailureMarksFailed() throws Exception {
+        stubProcessableInputs();
+        when(contentMetricsCalculator.calculate(any())).thenReturn(new ContentMetrics(55, 400, 60, 100));
+        when(minimumContentPolicy.evaluate(any())).thenReturn(MinimumContentDecision.PROCESSABLE);
+        when(tokenEstimator.estimate(any())).thenReturn(new TokenEstimate(100));
+        when(processingLimitPolicy.evaluate(any(ProcessingLimitInput.class))).thenReturn(ProcessingLimitDecision.ALLOWED);
+        when(aiProcessingPlanFactory.createPlan(any(AiPlanningInput.class))).thenReturn(defaultPlan(12_000, 300));
+        when(documentChunker.chunk(any(), any(ChunkingPlan.class)))
+                .thenReturn(new ChunkingResult(List.of(new DocumentChunk(0, "chunk", 10)), 1));
+        when(summaryGenerationService.generateSummary(any(), any(), any()))
+                .thenThrow(new AiClientException("client failed"));
+
+        processor.process(jobId);
+
+        ArgumentCaptor<FailJobCommand> commandCaptor = ArgumentCaptor.forClass(FailJobCommand.class);
+        verify(summaryJobService).markFailed(eq(jobId), commandCaptor.capture());
+        assertThat(commandCaptor.getValue().errorCode()).isEqualTo(SummaryJobErrorCode.AI_PROCESSING_FAILED);
+        assertThat(commandCaptor.getValue().selectedProvider()).isEqualTo(AiProvider.OPENAI);
     }
 
     @Test
@@ -453,6 +597,7 @@ class SummarizationJobProcessorTest {
                 processingLimitProperties,
                 aiProcessingPlanFactory,
                 documentChunker,
+                summaryGenerationService,
                 new ExpiringClock(TestClockConfig.FIXED_INSTANT, 2)
         );
 
@@ -511,6 +656,22 @@ class SummarizationJobProcessorTest {
                 false,
                 new DocumentExtractionMetadata("text/plain", null, 55)
         ));
+    }
+
+    private void stubProcessablePipeline(
+            AiProcessingPlan plan,
+            ChunkingResult chunkingResult,
+            GeneratedSummary generatedSummary
+    ) throws Exception {
+        ContentMetrics metrics = new ContentMetrics(55, 400, 60, 100);
+        when(contentMetricsCalculator.calculate(any())).thenReturn(metrics);
+        when(minimumContentPolicy.evaluate(metrics)).thenReturn(MinimumContentDecision.PROCESSABLE);
+        when(tokenEstimator.estimate(any())).thenReturn(new TokenEstimate(100));
+        when(processingLimitPolicy.evaluate(any(ProcessingLimitInput.class))).thenReturn(ProcessingLimitDecision.ALLOWED);
+        when(aiProcessingPlanFactory.createPlan(any(AiPlanningInput.class))).thenReturn(plan);
+        when(documentChunker.chunk(any(), any(ChunkingPlan.class))).thenReturn(chunkingResult);
+        when(summaryGenerationService.generateSummary(eq(plan), eq(chunkingResult.chunks()), any()))
+                .thenReturn(generatedSummary);
     }
 
     private AiProcessingPlan defaultPlan(int maxTokensPerChunk, int overlapTokens) {

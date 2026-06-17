@@ -1,0 +1,62 @@
+package com.example.documentsummary.ai.client;
+
+import com.example.documentsummary.ai.exception.AiClientUnavailableException;
+import com.example.documentsummary.ai.model.AiProvider;
+import com.example.documentsummary.ai.client.model.AiSummarizationRequest;
+import com.example.documentsummary.ai.client.model.AiSummarizationResponse;
+import org.junit.jupiter.api.Test;
+
+import java.util.List;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+class DefaultAiClientRouterTest {
+
+    @Test
+    void returnsFirstClientThatSupportsProvider() {
+        AiClient first = new StubClient(AiProvider.OPENAI, false);
+        AiClient second = new StubClient(AiProvider.OPENAI, true);
+        DefaultAiClientRouter router = new DefaultAiClientRouter(List.of(first, second));
+
+        assertThat(router.clientFor(AiProvider.OPENAI)).isSameAs(second);
+    }
+
+    @Test
+    void throwsAiClientUnavailableWhenNoClientSupportsProvider() {
+        DefaultAiClientRouter router = new DefaultAiClientRouter(List.of(new StubClient(AiProvider.OPENAI, false)));
+
+        assertThatThrownBy(() -> router.clientFor(AiProvider.ANTHROPIC))
+                .isInstanceOf(AiClientUnavailableException.class)
+                .hasMessage("No AI client available for provider ANTHROPIC");
+    }
+
+    @Test
+    void rejectsNullProvider() {
+        DefaultAiClientRouter router = new DefaultAiClientRouter(List.of());
+
+        assertThatThrownBy(() -> router.clientFor(null))
+                .isInstanceOf(NullPointerException.class)
+                .hasMessage("provider must not be null");
+    }
+
+    private static final class StubClient implements AiClient {
+        private final AiProvider provider;
+        private final boolean supports;
+
+        private StubClient(AiProvider provider, boolean supports) {
+            this.provider = provider;
+            this.supports = supports;
+        }
+
+        @Override
+        public boolean supports(AiProvider provider) {
+            return this.supports && this.provider == provider;
+        }
+
+        @Override
+        public AiSummarizationResponse summarize(AiSummarizationRequest request) {
+            throw new UnsupportedOperationException();
+        }
+    }
+}

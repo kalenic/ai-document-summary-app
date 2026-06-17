@@ -107,6 +107,19 @@ class SummaryJobServiceIntegrationTest extends PostgresIntegrationTest {
         assertThat(storedJob.getExtractedCharacterCount()).isEqualTo(100);
         assertThat(storedJob.getExtractedWordCount()).isEqualTo(20);
         assertThat(storedJob.getEstimatedInputTokens()).isEqualTo(25);
+        assertThat(storedJob.getEstimatedOutputTokens()).isEqualTo(50);
+        assertThat(storedJob.getChunkCount()).isEqualTo(1);
+        assertThat(storedJob.getAiCallCount()).isEqualTo(1);
+        assertThat(storedJob.getSelectedMode()).isEqualTo(AiSummaryMode.STANDARD);
+        assertThat(storedJob.getSelectedAiProvider()).isEqualTo(AiProvider.OPENAI);
+        assertThat(storedJob.getSelectedAiModel()).isEqualTo("gpt-4o-mini");
+        assertThat(storedJob.getSummaryText()).isEqualTo("final summary");
+        assertThat(storedJob.getErrorCode()).isNull();
+        assertThat(storedJob.getErrorMessage()).isNull();
+        assertThat(storedJob.getCompletedAt()).isNotNull();
+        assertThat(storedJob.getResultExpiresAt()).isNotNull();
+        assertThat(storedJob.getProcessingOwner()).isNull();
+        assertThat(storedJob.getProcessingLockExpiresAt()).isNull();
     }
 
     @Test

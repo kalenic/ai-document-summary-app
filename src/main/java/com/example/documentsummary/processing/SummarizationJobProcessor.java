@@ -1,7 +1,13 @@
 package com.example.documentsummary.processing;
 
+import com.example.documentsummary.ai.exception.AiClientException;
+import com.example.documentsummary.ai.exception.AiClientRateLimitException;
+import com.example.documentsummary.ai.exception.AiClientUnavailableException;
+import com.example.documentsummary.ai.exception.AiGenerationException;
 import com.example.documentsummary.ai.exception.AiProfileUnavailableException;
 import com.example.documentsummary.ai.exception.DocumentTooLargeForAiProfileException;
+import com.example.documentsummary.ai.summary.SummaryGenerationService;
+import com.example.documentsummary.ai.summary.model.GeneratedSummary;
 import com.example.documentsummary.ai.model.AiProvider;
 import com.example.documentsummary.ai.model.AiSummaryMode;
 import com.example.documentsummary.ai.plan.AiPlanningInput;
@@ -22,6 +28,7 @@ import com.example.documentsummary.extraction.exception.UnsupportedDocumentTypeE
 import com.example.documentsummary.extraction.model.DocumentExtractionInput;
 import com.example.documentsummary.extraction.model.ExtractedDocument;
 import com.example.documentsummary.job.SummaryJobService;
+import com.example.documentsummary.job.command.CompleteSummaryCommand;
 import com.example.documentsummary.job.command.FailJobCommand;
 import com.example.documentsummary.job.model.SummaryJobErrorCode;
 import com.example.documentsummary.job.result.ClaimJobResult;
@@ -53,13 +60,17 @@ import java.util.UUID;
 public class SummarizationJobProcessor {
 
     private static final Logger log = LoggerFactory.getLogger(SummarizationJobProcessor.class);
-    private static final String AI_NOT_IMPLEMENTED_MESSAGE = "AI summarization is not implemented yet.";
     private static final String DOCUMENT_TOO_LARGE_MESSAGE =
             "The document is too large to process with the current limits.";
     private static final String DOCUMENT_TOO_LARGE_FOR_PROFILE_MESSAGE =
             "The document is too large to process with the selected AI profile.";
     private static final String AI_PROFILE_UNAVAILABLE_MESSAGE =
             "No AI processing profile is available for the selected mode.";
+    private static final String AI_CLIENT_UNAVAILABLE_MESSAGE =
+            "No AI client is available for the selected provider.";
+    private static final String AI_CLIENT_RATE_LIMITED_MESSAGE =
+            "The AI provider is temporarily rate limited.";
+    private static final String AI_SUMMARIZATION_FAILED_MESSAGE = "AI summarization failed.";
     private static final String PROCESSING_TIMEOUT_MESSAGE =
             "The job did not finish within the allowed processing time.";
 
@@ -76,6 +87,7 @@ public class SummarizationJobProcessor {
     private final ProcessingLimitProperties processingLimitProperties;
     private final AiProcessingPlanFactory aiProcessingPlanFactory;
     private final DocumentChunker documentChunker;
+    private final SummaryGenerationService summaryGenerationService;
     private final Clock clock;
 
     public SummarizationJobProcessor(
@@ -92,6 +104,7 @@ public class SummarizationJobProcessor {
             ProcessingLimitProperties processingLimitProperties,
             AiProcessingPlanFactory aiProcessingPlanFactory,
             DocumentChunker documentChunker,
+            SummaryGenerationService summaryGenerationService,
             Clock clock
     ) {
         this.summaryJobService = summaryJobService;
@@ -107,6 +120,7 @@ public class SummarizationJobProcessor {
         this.processingLimitProperties = processingLimitProperties;
         this.aiProcessingPlanFactory = aiProcessingPlanFactory;
         this.documentChunker = documentChunker;
+        this.summaryGenerationService = summaryGenerationService;
         this.clock = clock;
     }
 
@@ -332,6 +346,7 @@ public class SummarizationJobProcessor {
         deadline.checkNotExpired();
 
         AiProcessingPlan aiProcessingPlan = null;
+        ChunkingResult chunkingResult = null;
         try {
             aiProcessingPlan = aiProcessingPlanFactory.createPlan(
                     new AiPlanningInput(
@@ -341,20 +356,29 @@ public class SummarizationJobProcessor {
                             processingTokenEstimate
                     )
             );
-            ChunkingResult chunkingResult = documentChunker.chunk(normalizedText.value(), aiProcessingPlan.chunkingPlan());
+            chunkingResult = documentChunker.chunk(normalizedText.value(), aiProcessingPlan.chunkingPlan());
 
             deadline.checkNotExpired();
 
-            markTerminalFailure(
-                    jobId,
-                    SummaryJobErrorCode.AI_PROCESSING_FAILED,
-                    AI_NOT_IMPLEMENTED_MESSAGE,
+            GeneratedSummary generatedSummary = summaryGenerationService.generateSummary(
+                    aiProcessingPlan,
+                    chunkingResult.chunks(),
+                    deadline
+            );
+
+            int estimatedOutputTokens = tokenEstimator.estimate(generatedSummary.summaryText()).estimatedInputTokens();
+
+            summaryJobService.markCompletedWithSummary(jobId, new CompleteSummaryCommand(
+                    generatedSummary.summaryText(),
+                    aiProcessingPlan.selectedMode(),
+                    aiProcessingPlan.profile().provider(),
+                    aiProcessingPlan.profile().model(),
                     metrics,
                     processingTokenEstimate,
                     chunkingResult.chunks().size(),
-                    chunkingResult.estimatedAiCallCount(),
-                    aiProcessingPlan
-            );
+                    generatedSummary.aiCallCount(),
+                    estimatedOutputTokens
+            ));
         } catch (DocumentTooLargeForAiProfileException e) {
             markTerminalFailure(
                     jobId,
@@ -377,6 +401,50 @@ public class SummarizationJobProcessor {
                     null,
                     null
             );
+        } catch (AiClientUnavailableException e) {
+            markTerminalFailure(
+                    jobId,
+                    SummaryJobErrorCode.AI_PROVIDER_UNAVAILABLE,
+                    AI_CLIENT_UNAVAILABLE_MESSAGE,
+                    metrics,
+                    processingTokenEstimate,
+                    chunkCountOrNull(chunkingResult),
+                    null,
+                    aiProcessingPlan
+            );
+        } catch (AiClientRateLimitException e) {
+            markTerminalFailure(
+                    jobId,
+                    SummaryJobErrorCode.AI_PROVIDER_RATE_LIMITED,
+                    AI_CLIENT_RATE_LIMITED_MESSAGE,
+                    metrics,
+                    processingTokenEstimate,
+                    chunkCountOrNull(chunkingResult),
+                    null,
+                    aiProcessingPlan
+            );
+        } catch (AiGenerationException e) {
+            markTerminalFailure(
+                    jobId,
+                    SummaryJobErrorCode.AI_PROCESSING_FAILED,
+                    AI_SUMMARIZATION_FAILED_MESSAGE,
+                    metrics,
+                    processingTokenEstimate,
+                    chunkCountOrNull(chunkingResult),
+                    null,
+                    aiProcessingPlan
+            );
+        } catch (AiClientException e) {
+            markTerminalFailure(
+                    jobId,
+                    SummaryJobErrorCode.AI_PROCESSING_FAILED,
+                    AI_SUMMARIZATION_FAILED_MESSAGE,
+                    metrics,
+                    processingTokenEstimate,
+                    chunkCountOrNull(chunkingResult),
+                    null,
+                    aiProcessingPlan
+            );
         } catch (DocumentTooLargeForChunkingException e) {
             markTerminalFailure(
                     jobId,
@@ -389,6 +457,10 @@ public class SummarizationJobProcessor {
                     aiProcessingPlan
             );
         }
+    }
+
+    private static Integer chunkCountOrNull(ChunkingResult chunkingResult) {
+        return chunkingResult == null ? null : chunkingResult.chunks().size();
     }
 
     private void markTerminalFailure(
