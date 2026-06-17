@@ -15,6 +15,7 @@ class ConfigBackedAiProfileRepositoryTest {
     void returnsOnlyEnabledProfiles() {
         ConfigBackedAiProfileRepository repository = new ConfigBackedAiProfileRepository(new AiProperties(
                 modeSelection(),
+                fake(),
                 List.of(
                         profile("enabled", AiSummaryMode.STANDARD, 1, true),
                         profile("disabled", AiSummaryMode.STANDARD, 2, false)
@@ -30,6 +31,7 @@ class ConfigBackedAiProfileRepositoryTest {
     void sortsByPriorityAscending() {
         ConfigBackedAiProfileRepository repository = new ConfigBackedAiProfileRepository(new AiProperties(
                 modeSelection(),
+                fake(),
                 List.of(
                         profile("p3", AiSummaryMode.STANDARD, 3, true),
                         profile("p1", AiSummaryMode.STANDARD, 1, true),
@@ -46,6 +48,7 @@ class ConfigBackedAiProfileRepositoryTest {
     void tieBreaksByProfileId() {
         ConfigBackedAiProfileRepository repository = new ConfigBackedAiProfileRepository(new AiProperties(
                 modeSelection(),
+                fake(),
                 List.of(
                         profile("b", AiSummaryMode.STANDARD, 1, true),
                         profile("a", AiSummaryMode.STANDARD, 1, true)
@@ -61,6 +64,7 @@ class ConfigBackedAiProfileRepositoryTest {
     void filtersByMode() {
         ConfigBackedAiProfileRepository repository = new ConfigBackedAiProfileRepository(new AiProperties(
                 modeSelection(),
+                fake(),
                 List.of(
                         profile("standard", AiSummaryMode.STANDARD, 1, true),
                         profile("deep", AiSummaryMode.DEEP_ANALYSIS, 1, true)
@@ -76,6 +80,7 @@ class ConfigBackedAiProfileRepositoryTest {
     void returnsEmptyListWhenProfilesAreNull() {
         ConfigBackedAiProfileRepository repository = new ConfigBackedAiProfileRepository(new AiProperties(
                 modeSelection(),
+                fake(),
                 null
         ));
 
@@ -85,6 +90,10 @@ class ConfigBackedAiProfileRepositoryTest {
 
     private static AiProperties.ModeSelection modeSelection() {
         return new AiProperties.ModeSelection(50_000, 150_000);
+    }
+
+    private static AiProperties.Fake fake() {
+        return new AiProperties.Fake(true);
     }
 
     private static AiProperties.Profile profile(

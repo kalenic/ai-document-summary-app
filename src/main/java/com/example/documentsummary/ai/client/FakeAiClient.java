@@ -5,11 +5,17 @@ import com.example.documentsummary.ai.client.model.AiSummarizationResponse;
 import com.example.documentsummary.ai.client.model.AiTokenUsage;
 import com.example.documentsummary.ai.model.AiProvider;
 import com.example.documentsummary.processing.token.TokenEstimator;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
 import java.util.Objects;
 
 @Component
+@ConditionalOnProperty(
+        prefix = "app.ai.fake",
+        name = "enabled",
+        havingValue = "true"
+)
 public class FakeAiClient implements AiClient {
 
     private static final int PREVIEW_LIMIT = 240;

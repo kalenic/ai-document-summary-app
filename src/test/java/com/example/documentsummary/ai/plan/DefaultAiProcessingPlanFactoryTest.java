@@ -193,6 +193,7 @@ class DefaultAiProcessingPlanFactoryTest {
     private static DefaultAiProcessingPlanFactory factoryWithProfiles(AiProfile... profiles) {
         AiProperties properties = new AiProperties(
                 new AiProperties.ModeSelection(50_000, 150_000),
+                new AiProperties.Fake(false),
                 List.of()
         );
         ProcessingLimitProperties limits = new ProcessingLimitProperties(

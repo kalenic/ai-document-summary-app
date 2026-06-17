@@ -14,6 +14,7 @@ class AiPropertiesTest {
     private final ApplicationContextRunner contextRunner = new ApplicationContextRunner()
             .withUserConfiguration(TestConfig.class)
             .withPropertyValues(
+                    "app.ai.fake.enabled=true",
                     "app.ai.mode-selection.standard-auto-max-tokens=50000",
                     "app.ai.mode-selection.deep-analysis-auto-max-tokens=150000",
                     "app.ai.profiles[0].profile-id=standard-openai-gpt-4o-mini",
@@ -35,6 +36,7 @@ class AiPropertiesTest {
 
             assertThat(properties.modeSelection().standardAutoMaxTokens()).isEqualTo(50000);
             assertThat(properties.modeSelection().deepAnalysisAutoMaxTokens()).isEqualTo(150000);
+            assertThat(properties.fake().enabled()).isTrue();
 
             assertThat(properties.profiles()).hasSize(1);
             AiProperties.Profile profile = properties.profiles().getFirst();

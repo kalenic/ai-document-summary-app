@@ -32,6 +32,15 @@ class DefaultAiClientRouterTest {
     }
 
     @Test
+    void emptyClientListThrowsAiClientUnavailable() {
+        DefaultAiClientRouter router = new DefaultAiClientRouter(List.of());
+
+        assertThatThrownBy(() -> router.clientFor(AiProvider.OPENAI))
+                .isInstanceOf(AiClientUnavailableException.class)
+                .hasMessage("No AI client available for provider OPENAI");
+    }
+
+    @Test
     void rejectsNullProvider() {
         DefaultAiClientRouter router = new DefaultAiClientRouter(List.of());
 

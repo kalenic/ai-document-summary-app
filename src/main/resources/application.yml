@@ -118,6 +118,9 @@ app:
       batch-size: 500
 
   ai:
+    fake:
+      enabled: true
+
     mode-selection:
       standard-auto-max-tokens: 50000
       deep-analysis-auto-max-tokens: 150000

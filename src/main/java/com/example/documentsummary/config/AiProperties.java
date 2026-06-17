@@ -9,8 +9,14 @@ import java.util.List;
 @ConfigurationProperties(prefix = "app.ai")
 public record AiProperties(
         ModeSelection modeSelection,
+        Fake fake,
         List<Profile> profiles
 ) {
+    public record Fake(
+            boolean enabled
+    ) {
+    }
+
     public record ModeSelection(
             int standardAutoMaxTokens,
             int deepAnalysisAutoMaxTokens
