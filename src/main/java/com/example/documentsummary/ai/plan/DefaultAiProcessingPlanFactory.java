@@ -5,6 +5,7 @@ import com.example.documentsummary.ai.exception.DocumentTooLargeForAiProfileExce
 import com.example.documentsummary.ai.model.AiSummaryMode;
 import com.example.documentsummary.ai.profile.AiProfile;
 import com.example.documentsummary.ai.profile.AiProfileRepository;
+import com.example.documentsummary.ai.provider.AiProviderAvailabilityService;
 import com.example.documentsummary.chunking.model.ChunkingPlan;
 import com.example.documentsummary.config.AiProperties;
 import com.example.documentsummary.config.ProcessingLimitProperties;
@@ -20,15 +21,21 @@ public class DefaultAiProcessingPlanFactory implements AiProcessingPlanFactory {
     private final AiProperties aiProperties;
     private final ProcessingLimitProperties processingLimitProperties;
     private final AiProfileRepository aiProfileRepository;
+    private final AiProviderAvailabilityService providerAvailabilityService;
 
     public DefaultAiProcessingPlanFactory(
             AiProperties aiProperties,
             ProcessingLimitProperties processingLimitProperties,
-            AiProfileRepository aiProfileRepository
+            AiProfileRepository aiProfileRepository,
+            AiProviderAvailabilityService providerAvailabilityService
     ) {
         this.aiProperties = Objects.requireNonNull(aiProperties, "aiProperties must not be null");
         this.processingLimitProperties = Objects.requireNonNull(processingLimitProperties, "processingLimitProperties must not be null");
         this.aiProfileRepository = Objects.requireNonNull(aiProfileRepository, "aiProfileRepository must not be null");
+        this.providerAvailabilityService = Objects.requireNonNull(
+                providerAvailabilityService,
+                "providerAvailabilityService must not be null"
+        );
     }
 
     @Override
@@ -39,7 +46,9 @@ public class DefaultAiProcessingPlanFactory implements AiProcessingPlanFactory {
 
         boolean hasEnabledProfilesInCandidates = false;
         for (AiSummaryMode candidateMode : candidateModes) {
-            List<AiProfile> enabledProfiles = aiProfileRepository.findEnabledProfilesByMode(candidateMode);
+            List<AiProfile> enabledProfiles = aiProfileRepository.findEnabledProfilesByMode(candidateMode).stream()
+                    .filter(profile -> providerAvailabilityService.isProviderAvailable(profile.provider()))
+                    .toList();
             if (enabledProfiles.isEmpty()) {
                 continue;
             }

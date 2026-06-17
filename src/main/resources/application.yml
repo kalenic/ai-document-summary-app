@@ -118,6 +118,7 @@ app:
       batch-size: 500
 
   ai:
+    # Local/dev default uses fake AI. Disable fake before enabling real providers.
     fake:
       enabled: true
 

@@ -6,6 +6,8 @@ import com.example.documentsummary.ai.model.AiProvider;
 import com.example.documentsummary.ai.model.AiSummaryMode;
 import com.example.documentsummary.ai.profile.AiProfile;
 import com.example.documentsummary.ai.profile.AiProfileRepository;
+import com.example.documentsummary.ai.provider.AiProviderAvailabilityService;
+import com.example.documentsummary.ai.provider.AiRuntimeMode;
 import com.example.documentsummary.config.AiProperties;
 import com.example.documentsummary.config.ProcessingLimitProperties;
 import com.example.documentsummary.job.model.AiSelectionType;
@@ -15,8 +17,10 @@ import org.junit.jupiter.api.Test;
 
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -190,7 +194,51 @@ class DefaultAiProcessingPlanFactoryTest {
         assertThat(plan.chunkingPlan().maxAiCallsPerJob()).isEqualTo(120);
     }
 
+    @Test
+    void autoSelectionIgnoresProfilesWhoseProviderIsUnavailable() {
+        DefaultAiProcessingPlanFactory factory = factoryWithProfiles(
+                availability(AiProvider.GOOGLE_GEMINI),
+                profile("openai-standard", AiSummaryMode.STANDARD, AiProvider.OPENAI, 100_000, 1, true),
+                profile("gemini-standard", AiSummaryMode.STANDARD, AiProvider.GOOGLE_GEMINI, 100_000, 2, true)
+        );
+
+        AiProcessingPlan plan = factory.createPlan(input(AiSelectionType.AUTO, null, 40_000));
+
+        assertThat(plan.profile().profileId()).isEqualTo("gemini-standard");
+        assertThat(plan.profile().provider()).isEqualTo(AiProvider.GOOGLE_GEMINI);
+    }
+
+    @Test
+    void manualSelectionIgnoresProfilesWhoseProviderIsUnavailable() {
+        DefaultAiProcessingPlanFactory factory = factoryWithProfiles(
+                availability(AiProvider.ANTHROPIC),
+                profile("openai-standard", AiSummaryMode.STANDARD, AiProvider.OPENAI, 100_000, 1, true)
+        );
+
+        assertThatThrownBy(() -> factory.createPlan(input(AiSelectionType.MANUAL, AiSummaryMode.STANDARD, 40_000)))
+                .isInstanceOf(AiProfileUnavailableException.class);
+    }
+
+    @Test
+    void throwsAiProfileUnavailableWhenOnlyMatchingModeProfilesUseUnavailableProviders() {
+        DefaultAiProcessingPlanFactory factory = factoryWithProfiles(
+                availability(AiProvider.ANTHROPIC),
+                profile("openai-standard", AiSummaryMode.STANDARD, AiProvider.OPENAI, 100_000, 1, true),
+                profile("openai-deep", AiSummaryMode.DEEP_ANALYSIS, AiProvider.OPENAI, 200_000, 1, true)
+        );
+
+        assertThatThrownBy(() -> factory.createPlan(input(AiSelectionType.AUTO, null, 40_000)))
+                .isInstanceOf(AiProfileUnavailableException.class);
+    }
+
     private static DefaultAiProcessingPlanFactory factoryWithProfiles(AiProfile... profiles) {
+        return factoryWithProfiles(availability(AiProvider.values()), profiles);
+    }
+
+    private static DefaultAiProcessingPlanFactory factoryWithProfiles(
+            AiProviderAvailabilityService availabilityService,
+            AiProfile... profiles
+    ) {
         AiProperties properties = new AiProperties(
                 new AiProperties.Fake(false),
                 new AiProperties.Providers(
@@ -226,7 +274,33 @@ class DefaultAiProcessingPlanFactoryTest {
                 120,
                 Duration.ofMinutes(20)
         );
-        return new DefaultAiProcessingPlanFactory(properties, limits, new InMemoryRepository(List.of(profiles)));
+        return new DefaultAiProcessingPlanFactory(
+                properties,
+                limits,
+                new InMemoryRepository(List.of(profiles)),
+                availabilityService
+        );
+    }
+
+    private static AiProviderAvailabilityService availability(AiProvider... providers) {
+        Set<AiProvider> available = Set.copyOf(Arrays.asList(providers));
+
+        return new AiProviderAvailabilityService() {
+            @Override
+            public AiRuntimeMode runtimeMode() {
+                return available.size() == AiProvider.values().length ? AiRuntimeMode.FAKE : AiRuntimeMode.REAL;
+            }
+
+            @Override
+            public boolean isProviderAvailable(AiProvider provider) {
+                return available.contains(provider);
+            }
+
+            @Override
+            public Set<AiProvider> availableProviders() {
+                return available;
+            }
+        };
     }
 
     private static AiPlanningInput input(AiSelectionType selectionType, AiSummaryMode requestedMode, int estimatedInputTokens) {
@@ -240,10 +314,21 @@ class DefaultAiProcessingPlanFactoryTest {
             int priority,
             boolean enabled
     ) {
+        return profile(profileId, mode, AiProvider.OPENAI, maxInputTokens, priority, enabled);
+    }
+
+    private static AiProfile profile(
+            String profileId,
+            AiSummaryMode mode,
+            AiProvider provider,
+            int maxInputTokens,
+            int priority,
+            boolean enabled
+    ) {
         return new AiProfile(
                 profileId,
                 mode,
-                AiProvider.OPENAI,
+                provider,
                 "model-" + profileId,
                 maxInputTokens,
                 2_000,
