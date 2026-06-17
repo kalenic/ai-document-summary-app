@@ -1,5 +1,7 @@
 package com.example.documentsummary.job;
 
+import com.example.documentsummary.job.view.StorageCleanupJobView;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -250,10 +252,49 @@ public interface SummaryJobRepository extends JpaRepository<SummaryJob, UUID> {
             FROM summary_jobs
             WHERE status IN ('COMPLETED', 'FAILED')
               AND result_expires_at < :now
+              AND (
+                  storage_deleted_at IS NOT NULL
+                  OR storage_bucket IS NULL
+                  OR storage_key IS NULL
+              )
             ORDER BY result_expires_at
             LIMIT :batchSize
         )
         """, nativeQuery = true)
     int deleteExpiredTerminalJobs(@Param("now") Instant now, @Param("batchSize") int batchSize);
+
+    @Query("""
+            select new com.example.documentsummary.job.view.StorageCleanupJobView(
+                j.id,
+                j.storageBucket,
+                j.storageKey
+            )
+            from SummaryJob j
+            where j.storageDeletedAt is null
+              and j.storageBucket is not null
+              and j.storageKey is not null
+              and j.status in (
+                  com.example.documentsummary.job.model.SummaryJobStatus.COMPLETED,
+                  com.example.documentsummary.job.model.SummaryJobStatus.FAILED
+              )
+            order by j.updatedAt asc
+            """)
+    List<StorageCleanupJobView> findTerminalJobsWithUndeletedStorage(Pageable pageable);
+
+    @Modifying
+    @Transactional
+    @Query("""
+            update SummaryJob j
+            set j.storageDeletedAt = :deletedAt,
+                j.updatedAt = :updatedAt,
+                j.version = j.version + 1
+            where j.id = :jobId
+              and j.storageDeletedAt is null
+            """)
+    int markStorageDeleted(
+            @Param("jobId") UUID jobId,
+            @Param("deletedAt") Instant deletedAt,
+            @Param("updatedAt") Instant updatedAt
+    );
 }
 

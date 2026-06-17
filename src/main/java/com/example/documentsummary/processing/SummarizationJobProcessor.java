@@ -500,6 +500,7 @@ public class SummarizationJobProcessor {
     private void deleteDurableFileBestEffort(ProcessingJobSnapshot job) {
         try {
             temporaryFileStorage.delete(job.storageBucket(), job.storageKey());
+            summaryJobService.markStorageDeleted(job.jobId());
         } catch (Exception e) {
             log.warn(
                     "Failed to delete durable temporary file for job {} at {}/{}",

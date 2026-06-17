@@ -14,14 +14,17 @@ import com.example.documentsummary.job.model.SummaryJobStatus;
 import com.example.documentsummary.job.model.SummaryResultType;
 import com.example.documentsummary.job.result.ClaimJobResult;
 import com.example.documentsummary.job.result.ClaimRejectionReason;
+import com.example.documentsummary.job.view.StorageCleanupJobView;
 import com.example.documentsummary.support.PostgresIntegrationTest;
 import com.example.documentsummary.support.TestClockConfig;
 import com.example.documentsummary.text.model.ContentMetrics;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.PageRequest;
 
 import java.time.Duration;
+import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 
@@ -243,9 +246,23 @@ class SummaryJobServiceIntegrationTest extends PostgresIntegrationTest {
     }
 
     @Test
-    void deleteExpiredTerminalJobsDeletesByBatchUsingPostgresqlQuery() {
+    void markStorageDeletedSetsStorageDeletedAtOnStoredJob() {
+        UUID jobId = UUID.randomUUID();
+        summaryJobService.createPendingJob(sampleCommand(jobId));
+        summaryJobService.tryClaimForProcessing(jobId, "worker-1");
+        summaryJobService.markCompletedWithSummary(jobId, completeCommand());
+
+        summaryJobService.markStorageDeleted(jobId);
+
+        var storedJob = requireStoredJob(jobId);
+        assertThat(storedJob.getStorageDeletedAt()).isEqualTo(TestClockConfig.FIXED_INSTANT);
+    }
+
+    @Test
+    void findTerminalJobsWithUndeletedStorageReturnsOnlyCompletedAndFailedJobs() {
         UUID completedId = UUID.randomUUID();
         UUID failedId = UUID.randomUUID();
+        UUID pendingId = UUID.randomUUID();
 
         summaryJobService.createPendingJob(sampleCommand(completedId));
         summaryJobService.tryClaimForProcessing(completedId, "worker-1");
@@ -254,6 +271,81 @@ class SummaryJobServiceIntegrationTest extends PostgresIntegrationTest {
         summaryJobService.createPendingJob(sampleCommand(failedId));
         summaryJobService.tryClaimForProcessing(failedId, "worker-1");
         summaryJobService.markFailed(failedId, failCommand());
+
+        summaryJobService.createPendingJob(sampleCommand(pendingId));
+
+        List<StorageCleanupJobView> jobs = summaryJobRepository.findTerminalJobsWithUndeletedStorage(
+                PageRequest.of(0, 10)
+        );
+
+        assertThat(jobs).extracting(StorageCleanupJobView::jobId)
+                .containsExactlyInAnyOrder(completedId, failedId);
+    }
+
+    @Test
+    void findTerminalJobsWithUndeletedStorageExcludesRowsWithStorageDeletedAt() {
+        UUID completedId = UUID.randomUUID();
+        summaryJobService.createPendingJob(sampleCommand(completedId));
+        summaryJobService.tryClaimForProcessing(completedId, "worker-1");
+        summaryJobService.markCompletedWithSummary(completedId, completeCommand());
+        summaryJobService.markStorageDeleted(completedId);
+
+        List<StorageCleanupJobView> jobs = summaryJobRepository.findTerminalJobsWithUndeletedStorage(
+                PageRequest.of(0, 10)
+        );
+
+        assertThat(jobs).isEmpty();
+    }
+
+    @Test
+    void expireOldResultsDoesNotDeleteTerminalJobWithUndeletedStorage() {
+        UUID completedId = UUID.randomUUID();
+        summaryJobService.createPendingJob(sampleCommand(completedId));
+        summaryJobService.tryClaimForProcessing(completedId, "worker-1");
+        summaryJobService.markCompletedWithSummary(completedId, completeCommand());
+
+        SummaryJob job = requireStoredJob(completedId);
+        job.setResultExpiresAt(TestClockConfig.FIXED_INSTANT.minusSeconds(1));
+        summaryJobRepository.save(job);
+
+        int deleted = summaryJobService.expireOldResults();
+
+        assertThat(deleted).isZero();
+        assertThat(summaryJobRepository.findById(completedId)).isPresent();
+    }
+
+    @Test
+    void expireOldResultsDeletesTerminalJobWhenStorageAlreadyDeleted() {
+        UUID completedId = UUID.randomUUID();
+        summaryJobService.createPendingJob(sampleCommand(completedId));
+        summaryJobService.tryClaimForProcessing(completedId, "worker-1");
+        summaryJobService.markCompletedWithSummary(completedId, completeCommand());
+        summaryJobService.markStorageDeleted(completedId);
+
+        SummaryJob job = requireStoredJob(completedId);
+        job.setResultExpiresAt(TestClockConfig.FIXED_INSTANT.minusSeconds(1));
+        summaryJobRepository.save(job);
+
+        int deleted = summaryJobService.expireOldResults();
+
+        assertThat(deleted).isEqualTo(1);
+        assertThat(summaryJobRepository.findById(completedId)).isEmpty();
+    }
+
+    @Test
+    void deleteExpiredTerminalJobsDeletesByBatchUsingPostgresqlQuery() {
+        UUID completedId = UUID.randomUUID();
+        UUID failedId = UUID.randomUUID();
+
+        summaryJobService.createPendingJob(sampleCommand(completedId));
+        summaryJobService.tryClaimForProcessing(completedId, "worker-1");
+        summaryJobService.markCompletedWithSummary(completedId, completeCommand());
+        summaryJobService.markStorageDeleted(completedId);
+
+        summaryJobService.createPendingJob(sampleCommand(failedId));
+        summaryJobService.tryClaimForProcessing(failedId, "worker-1");
+        summaryJobService.markFailed(failedId, failCommand());
+        summaryJobService.markStorageDeleted(failedId);
 
         int deleted = summaryJobRepository.deleteExpiredTerminalJobs(
                 TestClockConfig.FIXED_INSTANT.plus(Duration.ofHours(25)),

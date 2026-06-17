@@ -74,8 +74,13 @@ app:
 
     expired-result-cleanup:
       enabled: true
-      interval: 30m
-      batch-size: 500
+      interval: 10m
+      batch-size: 100
+
+    storage-cleanup:
+      enabled: true
+      interval: 5m
+      batch-size: 100
 
   processing:
     minimum-content:

@@ -11,14 +11,38 @@ public record MaintenanceProperties(
         Duration resultTtl,
         Duration failedResultTtl,
         StaleProcessingRecovery staleProcessingRecovery,
-        ExpiredResultCleanup expiredResultCleanup
+        ExpiredResultCleanup expiredResultCleanup,
+        StorageCleanup storageCleanup
 ) {
+    public MaintenanceProperties {
+        if (staleProcessingRecovery != null) {
+            staleProcessingRecovery.validate();
+        }
+        if (expiredResultCleanup != null) {
+            expiredResultCleanup.validate();
+        }
+        if (storageCleanup != null) {
+            storageCleanup.validate();
+        }
+    }
+
     public record StaleProcessingRecovery(
             boolean enabled,
             Duration interval,
             int batchSize,
             Duration retryDelay
     ) {
+        void validate() {
+            if (interval == null || interval.isZero() || interval.isNegative()) {
+                throw new IllegalArgumentException("stale-processing-recovery interval must be positive");
+            }
+            if (batchSize <= 0) {
+                throw new IllegalArgumentException("stale-processing-recovery batchSize must be positive");
+            }
+            if (retryDelay == null || retryDelay.isZero() || retryDelay.isNegative()) {
+                throw new IllegalArgumentException("stale-processing-recovery retryDelay must be positive");
+            }
+        }
     }
 
     public record ExpiredResultCleanup(
@@ -26,6 +50,29 @@ public record MaintenanceProperties(
             Duration interval,
             int batchSize
     ) {
+        void validate() {
+            if (interval == null || interval.isZero() || interval.isNegative()) {
+                throw new IllegalArgumentException("expired-result-cleanup interval must be positive");
+            }
+            if (batchSize <= 0) {
+                throw new IllegalArgumentException("expired-result-cleanup batchSize must be positive");
+            }
+        }
+    }
+
+    public record StorageCleanup(
+            boolean enabled,
+            Duration interval,
+            int batchSize
+    ) {
+        void validate() {
+            if (interval == null || interval.isZero() || interval.isNegative()) {
+                throw new IllegalArgumentException("storage-cleanup interval must be positive");
+            }
+            if (batchSize <= 0) {
+                throw new IllegalArgumentException("storage-cleanup batchSize must be positive");
+            }
+        }
     }
 }
 

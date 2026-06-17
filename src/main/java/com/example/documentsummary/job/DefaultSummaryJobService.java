@@ -15,9 +15,12 @@ import com.example.documentsummary.job.result.ClaimRejectionReason;
 import com.example.documentsummary.job.view.CreatedSummaryJob;
 import com.example.documentsummary.job.view.JobStatusView;
 import com.example.documentsummary.job.view.ProcessingJobSnapshot;
+import com.example.documentsummary.job.view.StorageCleanupJobView;
 import com.example.documentsummary.outbox.summary.SummaryJobEventRecorder;
+import com.example.documentsummary.storage.TemporaryFileStorage;
 import com.example.documentsummary.text.model.ContentMetrics;
 import jakarta.transaction.Transactional;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 
 import java.time.Clock;
@@ -33,6 +36,7 @@ public class DefaultSummaryJobService implements SummaryJobService {
     private final SummaryJobEventRecorder summaryJobEventRecorder;
     private final MaintenanceProperties maintenanceProperties;
     private final SafeErrorMessageResolver safeErrorMessageResolver;
+    private final TemporaryFileStorage temporaryFileStorage;
     private final Clock clock;
 
     public DefaultSummaryJobService(
@@ -40,6 +44,7 @@ public class DefaultSummaryJobService implements SummaryJobService {
             SummaryJobEventRecorder summaryJobEventRecorder,
             MaintenanceProperties maintenanceProperties,
             SafeErrorMessageResolver safeErrorMessageResolver,
+            TemporaryFileStorage temporaryFileStorage,
             Clock clock
     ) {
         this.summaryJobRepository = Objects.requireNonNull(
@@ -57,6 +62,10 @@ public class DefaultSummaryJobService implements SummaryJobService {
         this.safeErrorMessageResolver = Objects.requireNonNull(
                 safeErrorMessageResolver,
                 "safeErrorMessageResolver must not be null"
+        );
+        this.temporaryFileStorage = Objects.requireNonNull(
+                temporaryFileStorage,
+                "temporaryFileStorage must not be null"
         );
         this.clock = Objects.requireNonNull(clock, "clock must not be null");
     }
@@ -432,5 +441,37 @@ public class DefaultSummaryJobService implements SummaryJobService {
         int batchSize = maintenanceProperties.expiredResultCleanup().batchSize();
 
         return summaryJobRepository.deleteExpiredTerminalJobs(now, batchSize);
+    }
+
+    @Override
+    @Transactional
+    public void markStorageDeleted(UUID jobId) {
+        UUID nonNullJobId = Objects.requireNonNull(jobId, "jobId must not be null");
+        Instant now = clock.instant();
+
+        summaryJobRepository.markStorageDeleted(nonNullJobId, now, now);
+    }
+
+    @Override
+    @Transactional
+    public int cleanupTerminalJobStorage() {
+        int batchSize = maintenanceProperties.storageCleanup().batchSize();
+
+        List<StorageCleanupJobView> jobs = summaryJobRepository.findTerminalJobsWithUndeletedStorage(
+                PageRequest.of(0, batchSize)
+        );
+
+        int cleaned = 0;
+        for (StorageCleanupJobView job : jobs) {
+            temporaryFileStorage.delete(job.storageBucket(), job.storageKey());
+
+            Instant now = clock.instant();
+            int updated = summaryJobRepository.markStorageDeleted(job.jobId(), now, now);
+            if (updated == 1) {
+                cleaned++;
+            }
+        }
+
+        return cleaned;
     }
 }

@@ -17,3 +17,5 @@ app:
       enabled: false
     expired-result-cleanup:
       enabled: false
+    storage-cleanup:
+      enabled: false

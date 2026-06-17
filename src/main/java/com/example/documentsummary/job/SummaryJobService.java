@@ -32,5 +32,9 @@ public interface SummaryJobService {
     int recoverStaleProcessingJobs();
 
     int expireOldResults();
+
+    void markStorageDeleted(UUID jobId);
+
+    int cleanupTerminalJobStorage();
 }
 

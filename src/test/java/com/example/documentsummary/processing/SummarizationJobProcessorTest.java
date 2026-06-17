@@ -74,6 +74,8 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -217,6 +219,7 @@ class SummarizationJobProcessorTest {
         verify(summaryJobService).markCompletedWithNoExtractableText(jobId, metrics);
         verify(tokenEstimator, never()).estimate(any());
         verify(temporaryFileStorage).delete("local", jobSnapshot.storageKey());
+        verify(summaryJobService).markStorageDeleted(jobId);
     }
 
     @Test
@@ -235,6 +238,7 @@ class SummarizationJobProcessorTest {
         verify(summaryJobService).markCompletedWithInsufficientContent(jobId, metrics);
         verify(tokenEstimator, never()).estimate(any());
         verify(temporaryFileStorage).delete("local", jobSnapshot.storageKey());
+        verify(summaryJobService).markStorageDeleted(jobId);
     }
 
     @Test
@@ -291,6 +295,41 @@ class SummarizationJobProcessorTest {
         assertThat(command.tokenEstimate().estimatedInputTokens()).isEqualTo(100);
         verify(summaryJobService, never()).markFailed(eq(jobId), any());
         verify(temporaryFileStorage).delete("local", jobSnapshot.storageKey());
+        verify(summaryJobService).markStorageDeleted(jobId);
+    }
+
+    @Test
+    void successfulSummaryDeletesStorageAndMarksStorageDeleted() throws Exception {
+        stubProcessableInputs();
+        stubProcessablePipeline(
+                defaultPlan(777, 22),
+                new ChunkingResult(List.of(new DocumentChunk(0, "chunk", 10)), 2),
+                generatedSummary("generated summary", 2, AiTokenUsage.estimated(1, 1))
+        );
+
+        processor.process(jobId);
+
+        var inOrder = inOrder(temporaryFileStorage, summaryJobService);
+        inOrder.verify(temporaryFileStorage).delete("local", jobSnapshot.storageKey());
+        inOrder.verify(summaryJobService).markStorageDeleted(jobId);
+    }
+
+    @Test
+    void storageDeleteFailureDoesNotMarkStorageDeleted() throws Exception {
+        stubProcessableInputs();
+        stubProcessablePipeline(
+                defaultPlan(777, 22),
+                new ChunkingResult(List.of(new DocumentChunk(0, "chunk", 10)), 2),
+                generatedSummary("generated summary", 2, AiTokenUsage.estimated(1, 1))
+        );
+        doThrow(new RuntimeException("delete failed"))
+                .when(temporaryFileStorage).delete("local", jobSnapshot.storageKey());
+
+        processor.process(jobId);
+
+        verify(summaryJobService).markCompletedWithSummary(eq(jobId), any(CompleteSummaryCommand.class));
+        verify(temporaryFileStorage).delete("local", jobSnapshot.storageKey());
+        verify(summaryJobService, never()).markStorageDeleted(jobId);
     }
 
     @Test
@@ -732,6 +771,7 @@ class SummarizationJobProcessorTest {
         ArgumentCaptor<FailJobCommand> commandCaptor = ArgumentCaptor.forClass(FailJobCommand.class);
         verify(summaryJobService).markFailed(eq(jobId), commandCaptor.capture());
         assertThat(commandCaptor.getValue().errorCode()).isEqualTo(errorCode);
+        verify(summaryJobService).markStorageDeleted(jobId);
     }
 
     private static final class ExpiringClock extends Clock {
