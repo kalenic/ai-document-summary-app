@@ -109,6 +109,34 @@ public interface OutboxEventRepository extends JpaRepository<OutboxEvent, UUID>,
     @Modifying
     @Transactional
     @Query(value = """
+        UPDATE outbox_events
+        SET status = 'FAILED',
+            publisher_owner = NULL,
+            publish_lock_expires_at = NULL,
+            published_at = NULL,
+            next_attempt_at = :now,
+            last_publish_error = :error,
+            updated_at = :now,
+            version = version + 1
+        WHERE id IN (
+            SELECT id
+            FROM outbox_events
+            WHERE status = 'PUBLISHING'
+              AND publish_lock_expires_at < :now
+              AND publish_attempt_count >= max_publish_attempts
+            ORDER BY publish_lock_expires_at ASC
+            LIMIT :batchSize
+        )
+        """, nativeQuery = true)
+    int markExhaustedStalePublishingEventsFailed(
+            @Param("now") Instant now,
+            @Param("error") String error,
+            @Param("batchSize") int batchSize
+    );
+
+    @Modifying
+    @Transactional
+    @Query(value = """
         DELETE FROM outbox_events
         WHERE id IN (
             SELECT id

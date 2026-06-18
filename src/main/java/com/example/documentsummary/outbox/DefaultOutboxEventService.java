@@ -11,10 +11,14 @@ import org.springframework.stereotype.Service;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 
 @Service
 public class DefaultOutboxEventService implements OutboxEventService {
+
+    private static final String EXHAUSTED_STALE_PUBLISHING_ERROR =
+            "Outbox publishing lock expired after max publish attempts";
 
     private final OutboxEventRepository outboxEventRepository;
     private final OutboxProperties outboxProperties;
@@ -25,9 +29,12 @@ public class DefaultOutboxEventService implements OutboxEventService {
             OutboxProperties outboxProperties,
             Clock clock
     ) {
-        this.outboxEventRepository = outboxEventRepository;
-        this.outboxProperties = outboxProperties;
-        this.clock = clock;
+        this.outboxEventRepository = Objects.requireNonNull(
+                outboxEventRepository,
+                "outboxEventRepository must not be null"
+        );
+        this.outboxProperties = Objects.requireNonNull(outboxProperties, "outboxProperties must not be null");
+        this.clock = Objects.requireNonNull(clock, "clock must not be null");
     }
 
     @Override
@@ -104,6 +111,51 @@ public class DefaultOutboxEventService implements OutboxEventService {
         if (updated == 0) {
             throw new IllegalStateException("Could not mark outbox event failed: " + eventId);
         }
+    }
+
+    @Override
+    @Transactional
+    public int recoverStalePublishingEvents() {
+        Instant now = clock.instant();
+        int batchSize = outboxProperties.stalePublishingRecovery().batchSize();
+
+        int failed = outboxEventRepository.markExhaustedStalePublishingEventsFailed(
+                now,
+                EXHAUSTED_STALE_PUBLISHING_ERROR,
+                batchSize
+        );
+
+        int remainingBatchSize = Math.max(0, batchSize - failed);
+        if (remainingBatchSize == 0) {
+            return failed;
+        }
+
+        List<UUID> staleEventIds = outboxEventRepository.findStalePublishingEvents(now, remainingBatchSize);
+
+        int reset = 0;
+        for (UUID eventId : staleEventIds) {
+            int updated = outboxEventRepository.resetStalePublishingToPending(eventId, now, now);
+            if (updated == 1) {
+                reset++;
+            }
+        }
+
+        return failed + reset;
+    }
+
+    @Override
+    @Transactional
+    public int cleanupOldTerminalEvents() {
+        Instant now = clock.instant();
+        var cleanup = outboxProperties.cleanup();
+        Instant publishedBefore = now.minus(cleanup.publishedRetention());
+        Instant failedBefore = now.minus(cleanup.failedRetention());
+        int batchSize = cleanup.batchSize();
+
+        int deletedPublished = outboxEventRepository.deleteOldPublishedEvents(publishedBefore, batchSize);
+        int deletedFailed = outboxEventRepository.deleteOldFailedEvents(failedBefore, batchSize);
+
+        return deletedPublished + deletedFailed;
     }
 }
 

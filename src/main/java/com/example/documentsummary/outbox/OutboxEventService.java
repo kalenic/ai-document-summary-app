@@ -25,4 +25,8 @@ public interface OutboxEventService {
     void markPendingForRetry(UUID eventId, String publisherOwner, Instant nextAttemptAt, String error);
 
     void markPublishFailed(UUID eventId, String publisherOwner, String error);
+
+    int recoverStalePublishingEvents();
+
+    int cleanupOldTerminalEvents();
 }
