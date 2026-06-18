@@ -54,7 +54,22 @@ $env:GEMINI_API_KEY="your_key_here"
 
 `GEMINI_API_KEY` is preferred; `GOOGLE_API_KEY` is accepted as a fallback.
 
-This profile disables fake AI and enables **only** Gemini.
+This profile disables fake AI and enables **only** Gemini. It uses `gemini-3.5-flash` with higher token limits for stronger local testing.
+
+## Run with Gemini (free tier)
+
+For free-tier Gemini smoke testing, use profile `real-gemini-free-local`:
+
+```powershell
+$env:GEMINI_API_KEY="your_key_here"
+.\mvnw.cmd spring-boot:run "-Dspring-boot.run.profiles=real-gemini-free-local"
+```
+
+`GEMINI_API_KEY` is preferred; `GOOGLE_API_KEY` is accepted as a fallback.
+
+This profile disables fake AI, enables **only** Gemini, and uses `gemini-3.1-flash-lite` with conservative token limits suited to free-tier smoke testing. The stronger `real-gemini-local` profile remains available separately.
+
+If a provider returns **503 high demand**, the application may mark the job as `AI_PROVIDER_UNAVAILABLE`. That does not necessarily mean the API key or client wiring is wrong.
 
 ## Submit a small test document
 
@@ -93,7 +108,7 @@ docker compose down
 
 ## Safety checklist
 
-- [ ] Using a dedicated local profile (`real-openai-local`, `real-anthropic-local`, or `real-gemini-local`)
+- [ ] Using a dedicated local profile (`real-openai-local`, `real-anthropic-local`, `real-gemini-local`, or `real-gemini-free-local`)
 - [ ] Fake AI is disabled for this run (`app.ai.fake.enabled=false` in the profile)
 - [ ] Only one real provider is enabled
 - [ ] API key is set via environment variable, not committed to git
@@ -109,4 +124,5 @@ docker compose down
 | `test` (automated tests) | on | none |
 | `real-openai-local` | off | OpenAI only |
 | `real-anthropic-local` | off | Anthropic only |
-| `real-gemini-local` | off | Gemini only |
+| `real-gemini-local` | off | Gemini only (`gemini-3.5-flash`) |
+| `real-gemini-free-local` | off | Gemini only (`gemini-3.1-flash-lite`, free-tier limits) |

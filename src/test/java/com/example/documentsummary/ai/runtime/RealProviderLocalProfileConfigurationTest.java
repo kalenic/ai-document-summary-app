@@ -5,8 +5,12 @@ import com.example.documentsummary.ai.anthropic.AnthropicRequestMapper;
 import com.example.documentsummary.ai.gemini.GeminiClient;
 import com.example.documentsummary.ai.gemini.GeminiRequestMapper;
 import com.example.documentsummary.ai.http.RestClientFactory;
+import com.example.documentsummary.ai.model.AiProvider;
+import com.example.documentsummary.ai.model.AiSummaryMode;
 import com.example.documentsummary.ai.openai.OpenAiClient;
 import com.example.documentsummary.ai.openai.OpenAiRequestMapper;
+import com.example.documentsummary.ai.profile.AiProfile;
+import com.example.documentsummary.ai.profile.AiProfileRepository;
 import com.example.documentsummary.ai.profile.ConfigBackedAiProfileRepository;
 import com.example.documentsummary.ai.provider.AiRuntimeConfigurationValidator;
 import com.example.documentsummary.ai.provider.ConfigBackedAiProviderAvailabilityService;
@@ -90,6 +94,42 @@ class RealProviderLocalProfileConfigurationTest {
                 .run(context -> assertThat(context).hasFailed());
     }
 
+    @Test
+    void realGeminiFreeLocalProfileStartsWithFreeTierGeminiProfiles() {
+        geminiContextRunner
+                .withPropertyValues(realGeminiFreeLocalProperties("test-gemini-key"))
+                .run(context -> {
+                    assertThat(context).hasNotFailed();
+                    assertThat(context).hasSingleBean(GeminiClient.class);
+                    assertThat(context).hasSingleBean(AiRuntimeConfigurationValidator.class);
+
+                    AiProperties properties = context.getBean(AiProperties.class);
+                    assertThat(properties.fake().enabled()).isFalse();
+                    assertThat(properties.providers().openai().enabled()).isFalse();
+                    assertThat(properties.providers().anthropic().enabled()).isFalse();
+                    assertThat(properties.providers().gemini().enabled()).isTrue();
+
+                    AiProfileRepository profileRepository = context.getBean(AiProfileRepository.class);
+                    List<AiProfile> profiles = profileRepository.findEnabledProfiles();
+                    assertThat(profiles).hasSize(2);
+                    assertThat(profiles)
+                            .allMatch(profile -> profile.provider() == AiProvider.GOOGLE_GEMINI)
+                            .allMatch(profile -> "gemini-3.1-flash-lite".equals(profile.model()));
+                    assertThat(profiles)
+                            .extracting(AiProfile::profileId)
+                            .containsExactlyInAnyOrder(
+                                    "standard-gemini-flash-lite-free",
+                                    "deep-analysis-gemini-flash-lite-free"
+                            );
+                    assertThat(profiles)
+                            .extracting(AiProfile::mode)
+                            .containsExactlyInAnyOrder(
+                                    AiSummaryMode.STANDARD,
+                                    AiSummaryMode.DEEP_ANALYSIS
+                            );
+                });
+    }
+
     private static String[] realOpenAiLocalProperties(String openAiApiKey) {
         List<String> properties = new ArrayList<>(commonModeSelectionProperties());
         properties.add("app.ai.fake.enabled=false");
@@ -127,6 +167,19 @@ class RealProviderLocalProfileConfigurationTest {
         properties.add("app.ai.providers.gemini.base-url=https://generativelanguage.googleapis.com");
         properties.add("app.ai.providers.gemini.timeout=60s");
         properties.addAll(geminiProfileProperties());
+        return properties.toArray(String[]::new);
+    }
+
+    private static String[] realGeminiFreeLocalProperties(String geminiApiKey) {
+        List<String> properties = new ArrayList<>(commonModeSelectionProperties());
+        properties.add("app.ai.fake.enabled=false");
+        properties.addAll(disabledOpenAiProviderProperties());
+        properties.addAll(disabledAnthropicProviderProperties());
+        properties.add("app.ai.providers.gemini.enabled=true");
+        properties.add("app.ai.providers.gemini.api-key=" + geminiApiKey);
+        properties.add("app.ai.providers.gemini.base-url=https://generativelanguage.googleapis.com");
+        properties.add("app.ai.providers.gemini.timeout=60s");
+        properties.addAll(geminiFreeTierProfileProperties());
         return properties.toArray(String[]::new);
     }
 
@@ -207,6 +260,31 @@ class RealProviderLocalProfileConfigurationTest {
                 "app.ai.profiles[0].chunk-overlap-tokens=300",
                 "app.ai.profiles[0].priority=1",
                 "app.ai.profiles[0].enabled=true"
+        );
+    }
+
+    private static List<String> geminiFreeTierProfileProperties() {
+        return List.of(
+                "app.ai.profiles[0].profile-id=standard-gemini-flash-lite-free",
+                "app.ai.profiles[0].mode=STANDARD",
+                "app.ai.profiles[0].provider=GOOGLE_GEMINI",
+                "app.ai.profiles[0].model=gemini-3.1-flash-lite",
+                "app.ai.profiles[0].max-input-tokens=32000",
+                "app.ai.profiles[0].max-output-tokens=1000",
+                "app.ai.profiles[0].max-tokens-per-chunk=6000",
+                "app.ai.profiles[0].chunk-overlap-tokens=200",
+                "app.ai.profiles[0].priority=1",
+                "app.ai.profiles[0].enabled=true",
+                "app.ai.profiles[1].profile-id=deep-analysis-gemini-flash-lite-free",
+                "app.ai.profiles[1].mode=DEEP_ANALYSIS",
+                "app.ai.profiles[1].provider=GOOGLE_GEMINI",
+                "app.ai.profiles[1].model=gemini-3.1-flash-lite",
+                "app.ai.profiles[1].max-input-tokens=32000",
+                "app.ai.profiles[1].max-output-tokens=1500",
+                "app.ai.profiles[1].max-tokens-per-chunk=6000",
+                "app.ai.profiles[1].chunk-overlap-tokens=300",
+                "app.ai.profiles[1].priority=1",
+                "app.ai.profiles[1].enabled=true"
         );
     }
 
