@@ -18,6 +18,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
 
 import java.time.Clock;
+import java.util.Objects;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler {
@@ -25,7 +26,7 @@ public class GlobalExceptionHandler {
     private final Clock clock;
 
     public GlobalExceptionHandler(Clock clock) {
-        this.clock = clock;
+        this.clock = Objects.requireNonNull(clock, "clock must not be null");
     }
 
     @ExceptionHandler(MissingFileException.class)

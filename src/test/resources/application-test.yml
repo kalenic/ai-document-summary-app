@@ -12,6 +12,17 @@ app:
     cleanup:
       enabled: false
 
+  ai:
+    fake:
+      enabled: true
+    providers:
+      openai:
+        enabled: false
+      anthropic:
+        enabled: false
+      gemini:
+        enabled: false
+
   jobs:
     stale-processing-recovery:
       enabled: false
