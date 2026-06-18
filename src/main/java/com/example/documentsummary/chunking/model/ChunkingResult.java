@@ -1,14 +1,17 @@
 package com.example.documentsummary.chunking.model;
 
 import java.util.List;
-import java.util.Objects;
 
 public record ChunkingResult(
         List<DocumentChunk> chunks,
         int estimatedAiCallCount
 ) {
     public ChunkingResult {
-        chunks = List.copyOf(Objects.requireNonNull(chunks, "chunks must not be null"));
+        if (chunks == null) {
+            throw new IllegalArgumentException("chunks must not be null");
+        }
+
+        chunks = List.copyOf(chunks);
         if (chunks.isEmpty()) {
             throw new IllegalArgumentException("chunks must not be empty");
         }

@@ -19,7 +19,7 @@ class DocumentExtractionInputTest {
     @Test
     void requiresDeclaredContentType() {
         assertThatThrownBy(() -> new DocumentExtractionInput("doc.txt", null, 10L))
-                .isInstanceOf(NullPointerException.class)
+                .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("declaredContentType must not be null");
     }
 }

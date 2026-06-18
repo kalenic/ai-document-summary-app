@@ -5,7 +5,6 @@ import com.example.documentsummary.ai.client.model.AiTokenUsageSource;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Objects;
 
 public class AiTokenUsageAccumulator {
 
@@ -15,12 +14,14 @@ public class AiTokenUsageAccumulator {
     private final List<AiTokenUsageSource> sources = new ArrayList<>();
 
     public void add(AiTokenUsage usage) {
-        AiTokenUsage nonNullUsage = Objects.requireNonNull(usage, "usage must not be null");
+        if (usage == null) {
+            throw new IllegalArgumentException("usage must not be null");
+        }
 
-        inputTokens = Math.addExact(inputTokens, nonNullUsage.inputTokens());
-        outputTokens = Math.addExact(outputTokens, nonNullUsage.outputTokens());
-        totalTokens = Math.addExact(totalTokens, nonNullUsage.totalTokens());
-        sources.add(nonNullUsage.source());
+        inputTokens = Math.addExact(inputTokens, usage.inputTokens());
+        outputTokens = Math.addExact(outputTokens, usage.outputTokens());
+        totalTokens = Math.addExact(totalTokens, usage.totalTokens());
+        sources.add(usage.source());
     }
 
     public AiTokenUsage toUsage() {

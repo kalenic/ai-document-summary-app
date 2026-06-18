@@ -13,7 +13,7 @@ class GeneratedSummaryTest {
     @Test
     void rejectsNullSummaryText() {
         assertThatThrownBy(() -> new GeneratedSummary(null, 1, TOKEN_USAGE))
-                .isInstanceOf(NullPointerException.class)
+                .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("summaryText must not be null");
     }
 
@@ -34,7 +34,7 @@ class GeneratedSummaryTest {
     @Test
     void rejectsNullTokenUsage() {
         assertThatThrownBy(() -> new GeneratedSummary("summary", 1, null))
-                .isInstanceOf(NullPointerException.class)
+                .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("tokenUsage must not be null");
     }
 

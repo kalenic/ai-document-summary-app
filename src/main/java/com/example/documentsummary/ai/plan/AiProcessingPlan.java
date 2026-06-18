@@ -5,8 +5,6 @@ import com.example.documentsummary.ai.profile.AiProfile;
 import com.example.documentsummary.chunking.model.ChunkingPlan;
 import com.example.documentsummary.job.model.AiSelectionType;
 
-import java.util.Objects;
-
 public record AiProcessingPlan(
         AiSummaryMode selectedMode,
         AiSelectionType selectionType,
@@ -14,10 +12,18 @@ public record AiProcessingPlan(
         ChunkingPlan chunkingPlan
 ) {
     public AiProcessingPlan {
-        selectedMode = Objects.requireNonNull(selectedMode, "selectedMode must not be null");
-        selectionType = Objects.requireNonNull(selectionType, "selectionType must not be null");
-        profile = Objects.requireNonNull(profile, "profile must not be null");
-        chunkingPlan = Objects.requireNonNull(chunkingPlan, "chunkingPlan must not be null");
+        if (selectedMode == null) {
+            throw new IllegalArgumentException("selectedMode must not be null");
+        }
+        if (selectionType == null) {
+            throw new IllegalArgumentException("selectionType must not be null");
+        }
+        if (profile == null) {
+            throw new IllegalArgumentException("profile must not be null");
+        }
+        if (chunkingPlan == null) {
+            throw new IllegalArgumentException("chunkingPlan must not be null");
+        }
 
         if (profile.mode() != selectedMode) {
             throw new IllegalArgumentException("profile mode must match selectedMode");

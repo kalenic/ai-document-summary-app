@@ -13,21 +13,21 @@ class OpenAiResponsesRequestTest {
     @Test
     void rejectsNullModel() {
         assertThatThrownBy(() -> new OpenAiResponsesRequest(null, "instructions", "input", 100))
-                .isInstanceOf(NullPointerException.class)
+                .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("model must not be null");
     }
 
     @Test
     void rejectsNullInstructions() {
         assertThatThrownBy(() -> new OpenAiResponsesRequest("model", null, "input", 100))
-                .isInstanceOf(NullPointerException.class)
+                .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("instructions must not be null");
     }
 
     @Test
     void rejectsNullInput() {
         assertThatThrownBy(() -> new OpenAiResponsesRequest("model", "instructions", null, 100))
-                .isInstanceOf(NullPointerException.class)
+                .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("input must not be null");
     }
 

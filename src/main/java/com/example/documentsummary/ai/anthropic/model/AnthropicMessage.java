@@ -1,14 +1,16 @@
 package com.example.documentsummary.ai.anthropic.model;
 
-import java.util.Objects;
-
 public record AnthropicMessage(
         String role,
         String content
 ) {
     public AnthropicMessage {
-        role = Objects.requireNonNull(role, "role must not be null");
-        content = Objects.requireNonNull(content, "content must not be null");
+        if (role == null) {
+            throw new IllegalArgumentException("role must not be null");
+        }
+        if (content == null) {
+            throw new IllegalArgumentException("content must not be null");
+        }
 
         role = role.trim();
         content = content.trim();

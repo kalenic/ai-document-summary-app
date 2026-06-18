@@ -19,13 +19,13 @@ class AiProfileTest {
     @Test
     void rejectsNullModeProviderAndModel() {
         assertThatThrownBy(() -> validBuilder().mode(null).build())
-                .isInstanceOf(NullPointerException.class)
+                .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("mode must not be null");
         assertThatThrownBy(() -> validBuilder().provider(null).build())
-                .isInstanceOf(NullPointerException.class)
+                .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("provider must not be null");
         assertThatThrownBy(() -> validBuilder().model(null).build())
-                .isInstanceOf(NullPointerException.class)
+                .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("model must not be null");
     }
 

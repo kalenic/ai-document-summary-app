@@ -31,7 +31,7 @@ class AiTokenUsageTest {
     @Test
     void rejectsNullSource() {
         assertThatThrownBy(() -> new AiTokenUsage(5, 5, 10, null))
-                .isInstanceOf(NullPointerException.class)
+                .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("source must not be null");
     }
 

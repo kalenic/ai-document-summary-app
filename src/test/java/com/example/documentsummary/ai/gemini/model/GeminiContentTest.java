@@ -12,7 +12,7 @@ class GeminiContentTest {
     @Test
     void rejectsNullParts() {
         assertThatThrownBy(() -> new GeminiContent("user", null))
-                .isInstanceOf(NullPointerException.class)
+                .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("parts must not be null");
     }
 

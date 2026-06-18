@@ -4,7 +4,6 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
 import java.util.List;
-import java.util.Objects;
 
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record AnthropicMessagesRequest(
@@ -14,12 +13,19 @@ public record AnthropicMessagesRequest(
         List<AnthropicMessage> messages
 ) {
     public AnthropicMessagesRequest {
-        model = Objects.requireNonNull(model, "model must not be null");
-        system = Objects.requireNonNull(system, "system must not be null");
-        messages = List.copyOf(Objects.requireNonNull(messages, "messages must not be null"));
+        if (model == null) {
+            throw new IllegalArgumentException("model must not be null");
+        }
+        if (system == null) {
+            throw new IllegalArgumentException("system must not be null");
+        }
+        if (messages == null) {
+            throw new IllegalArgumentException("messages must not be null");
+        }
 
         model = model.trim();
         system = system.trim();
+        messages = List.copyOf(messages);
 
         if (model.isBlank()) {
             throw new IllegalArgumentException("model must not be blank");

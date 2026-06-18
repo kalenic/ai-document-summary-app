@@ -1,6 +1,5 @@
 package com.example.documentsummary.job.view;
 
-import java.util.Objects;
 import java.util.UUID;
 
 public record StorageCleanupJobView(
@@ -9,9 +8,18 @@ public record StorageCleanupJobView(
         String storageKey
 ) {
     public StorageCleanupJobView {
-        jobId = Objects.requireNonNull(jobId, "jobId must not be null");
-        storageBucket = Objects.requireNonNull(storageBucket, "storageBucket must not be null").trim();
-        storageKey = Objects.requireNonNull(storageKey, "storageKey must not be null").trim();
+        if (jobId == null) {
+            throw new IllegalArgumentException("jobId must not be null");
+        }
+        if (storageBucket == null) {
+            throw new IllegalArgumentException("storageBucket must not be null");
+        }
+        if (storageKey == null) {
+            throw new IllegalArgumentException("storageKey must not be null");
+        }
+
+        storageBucket = storageBucket.trim();
+        storageKey = storageKey.trim();
 
         if (storageBucket.isBlank()) {
             throw new IllegalArgumentException("storageBucket must not be blank");

@@ -3,8 +3,6 @@ package com.example.documentsummary.ai.profile;
 import com.example.documentsummary.ai.model.AiProvider;
 import com.example.documentsummary.ai.model.AiSummaryMode;
 
-import java.util.Objects;
-
 public record AiProfile(
         String profileId,
         AiSummaryMode mode,
@@ -18,10 +16,21 @@ public record AiProfile(
         boolean enabled
 ) {
     public AiProfile {
-        profileId = Objects.requireNonNull(profileId, "profileId must not be null");
-        mode = Objects.requireNonNull(mode, "mode must not be null");
-        provider = Objects.requireNonNull(provider, "provider must not be null");
-        model = Objects.requireNonNull(model, "model must not be null");
+        if (profileId == null) {
+            throw new IllegalArgumentException("profileId must not be null");
+        }
+        if (mode == null) {
+            throw new IllegalArgumentException("mode must not be null");
+        }
+        if (provider == null) {
+            throw new IllegalArgumentException("provider must not be null");
+        }
+        if (model == null) {
+            throw new IllegalArgumentException("model must not be null");
+        }
+
+        profileId = profileId.trim();
+        model = model.trim();
 
         if (profileId.isBlank()) {
             throw new IllegalArgumentException("profileId must not be blank");

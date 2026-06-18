@@ -1,7 +1,5 @@
 package com.example.documentsummary.extraction.model;
 
-import java.util.Objects;
-
 public record DocumentExtractionContext(
         String originalFilename,
         String declaredContentType,
@@ -9,7 +7,11 @@ public record DocumentExtractionContext(
         long fileSizeBytes
 ) {
     public DocumentExtractionContext {
-        Objects.requireNonNull(declaredContentType, "declaredContentType must not be null");
-        Objects.requireNonNull(detectedContentType, "detectedContentType must not be null");
+        if (declaredContentType == null) {
+            throw new IllegalArgumentException("declaredContentType must not be null");
+        }
+        if (detectedContentType == null) {
+            throw new IllegalArgumentException("detectedContentType must not be null");
+        }
     }
 }

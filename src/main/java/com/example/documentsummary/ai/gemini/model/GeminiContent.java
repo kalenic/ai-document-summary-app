@@ -3,7 +3,6 @@ package com.example.documentsummary.ai.gemini.model;
 import com.fasterxml.jackson.annotation.JsonInclude;
 
 import java.util.List;
-import java.util.Objects;
 
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record GeminiContent(
@@ -21,7 +20,11 @@ public record GeminiContent(
             }
         }
 
-        parts = List.copyOf(Objects.requireNonNull(parts, "parts must not be null"));
+        if (parts == null) {
+            throw new IllegalArgumentException("parts must not be null");
+        }
+
+        parts = List.copyOf(parts);
         if (parts.isEmpty()) {
             throw new IllegalArgumentException("parts must not be empty");
         }

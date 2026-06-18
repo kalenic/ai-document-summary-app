@@ -1,7 +1,5 @@
 package com.example.documentsummary.ai.client.model;
 
-import java.util.Objects;
-
 public record AiTokenUsage(
         int inputTokens,
         int outputTokens,
@@ -13,7 +11,9 @@ public record AiTokenUsage(
     }
 
     public AiTokenUsage {
-        source = Objects.requireNonNull(source, "source must not be null");
+        if (source == null) {
+            throw new IllegalArgumentException("source must not be null");
+        }
 
         if (inputTokens < 0) {
             throw new IllegalArgumentException("inputTokens must not be negative");

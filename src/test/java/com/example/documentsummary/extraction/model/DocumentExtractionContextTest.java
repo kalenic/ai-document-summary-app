@@ -24,14 +24,14 @@ class DocumentExtractionContextTest {
     @Test
     void requiresDeclaredContentType() {
         assertThatThrownBy(() -> new DocumentExtractionContext("doc.txt", null, "text/plain", 10L))
-                .isInstanceOf(NullPointerException.class)
+                .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("declaredContentType must not be null");
     }
 
     @Test
     void requiresDetectedContentType() {
         assertThatThrownBy(() -> new DocumentExtractionContext("doc.txt", "text/plain", null, 10L))
-                .isInstanceOf(NullPointerException.class)
+                .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("detectedContentType must not be null");
     }
 }

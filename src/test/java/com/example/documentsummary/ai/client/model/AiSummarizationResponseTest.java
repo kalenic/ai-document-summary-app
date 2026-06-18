@@ -10,7 +10,7 @@ class AiSummarizationResponseTest {
     @Test
     void rejectsNullSummaryText() {
         assertThatThrownBy(() -> new AiSummarizationResponse(null, new AiTokenUsage(1, 1, 2)))
-                .isInstanceOf(NullPointerException.class)
+                .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("summaryText must not be null");
     }
 
@@ -24,7 +24,7 @@ class AiSummarizationResponseTest {
     @Test
     void rejectsNullTokenUsage() {
         assertThatThrownBy(() -> new AiSummarizationResponse("summary", null))
-                .isInstanceOf(NullPointerException.class)
+                .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("tokenUsage must not be null");
     }
 

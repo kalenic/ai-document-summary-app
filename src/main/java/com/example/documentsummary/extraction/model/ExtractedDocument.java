@@ -1,7 +1,5 @@
 package com.example.documentsummary.extraction.model;
 
-import java.util.Objects;
-
 public record ExtractedDocument(
         String text,
         boolean ocrRequired,
@@ -9,6 +7,8 @@ public record ExtractedDocument(
 ) {
     public ExtractedDocument {
         text = text != null ? text : "";
-        Objects.requireNonNull(metadata, "metadata must not be null");
+        if (metadata == null) {
+            throw new IllegalArgumentException("metadata must not be null");
+        }
     }
 }

@@ -10,7 +10,7 @@ class GeminiPartTest {
     @Test
     void rejectsNullText() {
         assertThatThrownBy(() -> new GeminiPart(null))
-                .isInstanceOf(NullPointerException.class)
+                .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("text must not be null");
     }
 

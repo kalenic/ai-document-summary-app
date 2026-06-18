@@ -30,7 +30,6 @@ import org.springframework.web.client.RestClientResponseException;
 
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.stream.Collectors;
 
 @Component
@@ -155,13 +154,13 @@ public class GeminiClient implements AiClient {
         }
 
         return response.candidates().stream()
-                .filter(Objects::nonNull)
+                .filter(candidate -> candidate != null)
                 .map(GeminiCandidate::content)
-                .filter(Objects::nonNull)
+                .filter(content -> content != null)
                 .map(GeminiContent::parts)
-                .filter(Objects::nonNull)
+                .filter(parts -> parts != null)
                 .flatMap(List::stream)
-                .filter(Objects::nonNull)
+                .filter(part -> part != null)
                 .map(GeminiPart::text)
                 .filter(text -> text != null && !text.isBlank())
                 .collect(Collectors.joining("\n\n"))

@@ -10,14 +10,14 @@ class AnthropicMessageTest {
     @Test
     void rejectsNullRole() {
         assertThatThrownBy(() -> new AnthropicMessage(null, "content"))
-                .isInstanceOf(NullPointerException.class)
+                .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("role must not be null");
     }
 
     @Test
     void rejectsNullContent() {
         assertThatThrownBy(() -> new AnthropicMessage("user", null))
-                .isInstanceOf(NullPointerException.class)
+                .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("content must not be null");
     }
 

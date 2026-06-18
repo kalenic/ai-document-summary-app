@@ -23,7 +23,7 @@ class AiPromptRequestTest {
                 null,
                 null
         ))
-                .isInstanceOf(NullPointerException.class)
+                .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("processingPlan must not be null");
     }
 
@@ -36,7 +36,7 @@ class AiPromptRequestTest {
                 null,
                 null
         ))
-                .isInstanceOf(NullPointerException.class)
+                .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("taskType must not be null");
     }
 
@@ -49,7 +49,7 @@ class AiPromptRequestTest {
                 null,
                 null
         ))
-                .isInstanceOf(NullPointerException.class)
+                .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("sourceText must not be null");
     }
 
@@ -75,7 +75,7 @@ class AiPromptRequestTest {
                 null,
                 3
         ))
-                .isInstanceOf(NullPointerException.class)
+                .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("chunkIndex must not be null for CHUNK_SUMMARY");
     }
 
@@ -88,7 +88,7 @@ class AiPromptRequestTest {
                 0,
                 null
         ))
-                .isInstanceOf(NullPointerException.class)
+                .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("totalChunks must not be null for CHUNK_SUMMARY");
     }
 

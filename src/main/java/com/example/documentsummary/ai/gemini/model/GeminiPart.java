@@ -1,16 +1,23 @@
 package com.example.documentsummary.ai.gemini.model;
 
-import java.util.Objects;
-
 public record GeminiPart(
         String text
 ) {
     public GeminiPart {
-        text = Objects.requireNonNull(text, "text must not be null").trim();
+        if (text == null) {
+            throw new IllegalArgumentException("text must not be null");
+        }
+
+        text = text.trim();
     }
 
     public static GeminiPart text(String text) {
-        String trimmed = Objects.requireNonNull(text, "text must not be null").trim();
+        if (text == null) {
+            throw new IllegalArgumentException("text must not be null");
+        }
+
+        String trimmed = text.trim();
+
         if (trimmed.isBlank()) {
             throw new IllegalArgumentException("text must not be blank");
         }

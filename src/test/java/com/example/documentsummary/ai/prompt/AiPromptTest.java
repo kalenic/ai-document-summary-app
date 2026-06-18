@@ -10,21 +10,21 @@ class AiPromptTest {
     @Test
     void rejectsNullSystemInstruction() {
         assertThatThrownBy(() -> new AiPrompt(null, "user", "source"))
-                .isInstanceOf(NullPointerException.class)
+                .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("systemInstruction must not be null");
     }
 
     @Test
     void rejectsNullUserInstruction() {
         assertThatThrownBy(() -> new AiPrompt("system", null, "source"))
-                .isInstanceOf(NullPointerException.class)
+                .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("userInstruction must not be null");
     }
 
     @Test
     void rejectsNullSourceText() {
         assertThatThrownBy(() -> new AiPrompt("system", "user", null))
-                .isInstanceOf(NullPointerException.class)
+                .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("sourceText must not be null");
     }
 

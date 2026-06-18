@@ -19,7 +19,7 @@ class GeminiGenerateContentRequestTest {
                 List.of(GeminiContent.user("user")),
                 new GeminiGenerationConfig(100)
         ))
-                .isInstanceOf(NullPointerException.class)
+                .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("systemInstruction must not be null");
     }
 
@@ -30,7 +30,7 @@ class GeminiGenerateContentRequestTest {
                 null,
                 new GeminiGenerationConfig(100)
         ))
-                .isInstanceOf(NullPointerException.class)
+                .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("contents must not be null");
     }
 
@@ -52,7 +52,7 @@ class GeminiGenerateContentRequestTest {
                 List.of(GeminiContent.user("user")),
                 null
         ))
-                .isInstanceOf(NullPointerException.class)
+                .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("generationConfig must not be null");
     }
 

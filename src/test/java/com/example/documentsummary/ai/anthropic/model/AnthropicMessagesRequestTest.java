@@ -15,21 +15,21 @@ class AnthropicMessagesRequestTest {
     @Test
     void rejectsNullModel() {
         assertThatThrownBy(() -> new AnthropicMessagesRequest(null, 100, "system", List.of(AnthropicMessage.user("content"))))
-                .isInstanceOf(NullPointerException.class)
+                .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("model must not be null");
     }
 
     @Test
     void rejectsNullSystem() {
         assertThatThrownBy(() -> new AnthropicMessagesRequest("model", 100, null, List.of(AnthropicMessage.user("content"))))
-                .isInstanceOf(NullPointerException.class)
+                .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("system must not be null");
     }
 
     @Test
     void rejectsNullMessages() {
         assertThatThrownBy(() -> new AnthropicMessagesRequest("model", 100, "system", null))
-                .isInstanceOf(NullPointerException.class)
+                .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("messages must not be null");
     }
 

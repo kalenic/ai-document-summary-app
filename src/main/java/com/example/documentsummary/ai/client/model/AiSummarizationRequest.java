@@ -3,8 +3,6 @@ package com.example.documentsummary.ai.client.model;
 import com.example.documentsummary.ai.plan.AiProcessingPlan;
 import com.example.documentsummary.ai.prompt.AiPrompt;
 
-import java.util.Objects;
-
 public record AiSummarizationRequest(
         AiProcessingPlan processingPlan,
         AiTaskType taskType,
@@ -13,13 +11,23 @@ public record AiSummarizationRequest(
         Integer totalChunks
 ) {
     public AiSummarizationRequest {
-        processingPlan = Objects.requireNonNull(processingPlan, "processingPlan must not be null");
-        taskType = Objects.requireNonNull(taskType, "taskType must not be null");
-        prompt = Objects.requireNonNull(prompt, "prompt must not be null");
+        if (processingPlan == null) {
+            throw new IllegalArgumentException("processingPlan must not be null");
+        }
+        if (taskType == null) {
+            throw new IllegalArgumentException("taskType must not be null");
+        }
+        if (prompt == null) {
+            throw new IllegalArgumentException("prompt must not be null");
+        }
 
         if (taskType == AiTaskType.CHUNK_SUMMARY) {
-            chunkIndex = Objects.requireNonNull(chunkIndex, "chunkIndex must not be null for CHUNK_SUMMARY");
-            totalChunks = Objects.requireNonNull(totalChunks, "totalChunks must not be null for CHUNK_SUMMARY");
+            if (chunkIndex == null) {
+                throw new IllegalArgumentException("chunkIndex must not be null for CHUNK_SUMMARY");
+            }
+            if (totalChunks == null) {
+                throw new IllegalArgumentException("totalChunks must not be null for CHUNK_SUMMARY");
+            }
 
             if (chunkIndex < 0) {
                 throw new IllegalArgumentException("chunkIndex must not be negative");

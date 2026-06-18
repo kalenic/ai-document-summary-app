@@ -1,7 +1,5 @@
 package com.example.documentsummary.chunking.model;
 
-import java.util.Objects;
-
 public record DocumentChunk(
         int index,
         String text,
@@ -11,7 +9,9 @@ public record DocumentChunk(
         if (index < 0) {
             throw new IllegalArgumentException("index must not be negative");
         }
-        text = Objects.requireNonNull(text, "text must not be null");
+        if (text == null) {
+            throw new IllegalArgumentException("text must not be null");
+        }
         if (text.isBlank()) {
             throw new IllegalArgumentException("text must not be blank");
         }
