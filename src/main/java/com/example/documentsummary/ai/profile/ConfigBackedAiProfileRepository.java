@@ -47,7 +47,7 @@ public class ConfigBackedAiProfileRepository implements AiProfileRepository {
     @Override
     public List<AiProfile> findEnabledProfilesByMode(AiSummaryMode mode) {
         if (mode == null) {
-            throw new NullPointerException("mode must not be null");
+            throw new IllegalArgumentException("mode must not be null");
         }
 
         return profiles.stream()

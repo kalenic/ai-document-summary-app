@@ -18,7 +18,7 @@ public class DefaultAiClientRouter implements AiClientRouter {
     @Override
     public AiClient clientFor(AiProvider provider) {
         if (provider == null) {
-            throw new NullPointerException("provider must not be null");
+            throw new IllegalArgumentException("provider must not be null");
         }
 
         return clients.stream()

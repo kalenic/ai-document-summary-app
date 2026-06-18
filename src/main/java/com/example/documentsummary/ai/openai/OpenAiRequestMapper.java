@@ -9,6 +9,10 @@ import org.springframework.stereotype.Component;
 public class OpenAiRequestMapper {
 
     public OpenAiResponsesRequest toOpenAiRequest(AiSummarizationRequest request) {
+        if (request == null) {
+            throw new IllegalArgumentException("request must not be null");
+        }
+
         AiPrompt prompt = request.prompt();
 
         String input = prompt.userInstruction()

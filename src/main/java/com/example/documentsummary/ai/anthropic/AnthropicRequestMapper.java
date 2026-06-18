@@ -12,6 +12,10 @@ import java.util.List;
 public class AnthropicRequestMapper {
 
     public AnthropicMessagesRequest toAnthropicRequest(AiSummarizationRequest request) {
+        if (request == null) {
+            throw new IllegalArgumentException("request must not be null");
+        }
+
         AiPrompt prompt = request.prompt();
 
         String userContent = prompt.userInstruction()

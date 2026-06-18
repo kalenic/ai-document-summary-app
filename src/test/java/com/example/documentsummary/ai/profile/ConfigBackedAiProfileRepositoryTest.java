@@ -10,6 +10,7 @@ import java.net.URI;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class ConfigBackedAiProfileRepositoryTest {
 
@@ -80,6 +81,20 @@ class ConfigBackedAiProfileRepositoryTest {
         assertThat(repository.findEnabledProfilesByMode(AiSummaryMode.DEEP_ANALYSIS))
                 .extracting(AiProfile::profileId)
                 .containsExactly("deep");
+    }
+
+    @Test
+    void rejectsNullMode() {
+        ConfigBackedAiProfileRepository repository = new ConfigBackedAiProfileRepository(new AiProperties(
+                fake(),
+                providers(),
+                modeSelection(),
+                List.of(profile("standard", AiSummaryMode.STANDARD, 1, true))
+        ));
+
+        assertThatThrownBy(() -> repository.findEnabledProfilesByMode(null))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("mode must not be null");
     }
 
     @Test

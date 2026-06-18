@@ -7,6 +7,10 @@ public class DefaultAiPromptFactory implements AiPromptFactory {
 
     @Override
     public AiPrompt createPrompt(AiPromptRequest request) {
+        if (request == null) {
+            throw new IllegalArgumentException("request must not be null");
+        }
+
         return switch (request.taskType()) {
             case SINGLE_DOCUMENT_SUMMARY -> singleDocumentPrompt(request);
             case CHUNK_SUMMARY -> chunkSummaryPrompt(request);

@@ -93,7 +93,8 @@ class DefaultAiPromptFactoryTest {
     @Test
     void rejectsNullRequest() {
         assertThatThrownBy(() -> factory.createPrompt(null))
-                .isInstanceOf(NullPointerException.class);
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("request must not be null");
     }
 
     private static AiProcessingPlan validPlan() {

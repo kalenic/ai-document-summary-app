@@ -13,6 +13,10 @@ import java.util.List;
 public class GeminiRequestMapper {
 
     public GeminiGenerateContentRequest toGeminiRequest(AiSummarizationRequest request) {
+        if (request == null) {
+            throw new IllegalArgumentException("request must not be null");
+        }
+
         AiPrompt prompt = request.prompt();
 
         String userContent = prompt.userInstruction()

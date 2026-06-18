@@ -49,7 +49,7 @@ class DefaultAiClientRouterTest {
         DefaultAiClientRouter router = new DefaultAiClientRouter(List.of());
 
         assertThatThrownBy(() -> router.clientFor(null))
-                .isInstanceOf(NullPointerException.class)
+                .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("provider must not be null");
     }
 
