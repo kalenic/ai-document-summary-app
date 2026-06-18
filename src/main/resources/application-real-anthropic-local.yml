@@ -1,0 +1,34 @@
+app:
+  ai:
+    fake:
+      enabled: false
+    providers:
+      openai:
+        enabled: false
+      anthropic:
+        enabled: true
+        api-key: ${ANTHROPIC_API_KEY:}
+      gemini:
+        enabled: false
+    profiles:
+      - profile-id: standard-anthropic-claude-sonnet-4-6
+        mode: STANDARD
+        provider: ANTHROPIC
+        model: claude-sonnet-4-6
+        max-input-tokens: 120000
+        max-output-tokens: 2000
+        max-tokens-per-chunk: 12000
+        chunk-overlap-tokens: 300
+        priority: 1
+        enabled: true
+
+      - profile-id: deep-analysis-anthropic-claude-sonnet-4-6
+        mode: DEEP_ANALYSIS
+        provider: ANTHROPIC
+        model: claude-sonnet-4-6
+        max-input-tokens: 200000
+        max-output-tokens: 4000
+        max-tokens-per-chunk: 16000
+        chunk-overlap-tokens: 500
+        priority: 1
+        enabled: true

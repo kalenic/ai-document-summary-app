@@ -1,0 +1,34 @@
+app:
+  ai:
+    fake:
+      enabled: false
+    providers:
+      openai:
+        enabled: false
+      anthropic:
+        enabled: false
+      gemini:
+        enabled: true
+        api-key: ${GEMINI_API_KEY:${GOOGLE_API_KEY:}}
+    profiles:
+      - profile-id: standard-gemini-flash
+        mode: STANDARD
+        provider: GOOGLE_GEMINI
+        model: gemini-3.5-flash
+        max-input-tokens: 120000
+        max-output-tokens: 2000
+        max-tokens-per-chunk: 12000
+        chunk-overlap-tokens: 300
+        priority: 1
+        enabled: true
+
+      - profile-id: deep-analysis-gemini-flash
+        mode: DEEP_ANALYSIS
+        provider: GOOGLE_GEMINI
+        model: gemini-3.5-flash
+        max-input-tokens: 200000
+        max-output-tokens: 4000
+        max-tokens-per-chunk: 16000
+        chunk-overlap-tokens: 500
+        priority: 1
+        enabled: true

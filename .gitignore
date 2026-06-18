@@ -1,2 +1,6 @@
 target/
 *.zip
+
+.env
+.env.*
+!.env.example

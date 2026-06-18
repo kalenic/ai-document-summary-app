@@ -1,0 +1,12 @@
+app:
+  ai:
+    fake:
+      enabled: false
+    providers:
+      openai:
+        enabled: true
+        api-key: ${OPENAI_API_KEY:}
+      anthropic:
+        enabled: false
+      gemini:
+        enabled: false

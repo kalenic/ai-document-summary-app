@@ -147,6 +147,30 @@ class AiRuntimeConfigurationValidatorTest {
     }
 
     @Test
+    void realAnthropicProfilePassesWhenAnthropicEnabledFakeDisabledAndRuntimeEligibleProfileExists() {
+        AiRuntimeConfigurationValidator validator = validator(
+                properties(false, false, true, false),
+                realAvailability(AiProvider.ANTHROPIC),
+                List.of(providerClient(AiProvider.ANTHROPIC)),
+                List.of(profile("standard-anthropic-claude-sonnet-4-6", AiProvider.ANTHROPIC, "claude-sonnet-4-6", true))
+        );
+
+        assertThatCode(validator::afterSingletonsInstantiated).doesNotThrowAnyException();
+    }
+
+    @Test
+    void realGeminiProfilePassesWhenGeminiEnabledFakeDisabledAndRuntimeEligibleProfileExists() {
+        AiRuntimeConfigurationValidator validator = validator(
+                properties(false, false, false, true),
+                realAvailability(AiProvider.GOOGLE_GEMINI),
+                List.of(providerClient(AiProvider.GOOGLE_GEMINI)),
+                List.of(profile("standard-gemini-flash", AiProvider.GOOGLE_GEMINI, "gemini-3.5-flash", true))
+        );
+
+        assertThatCode(validator::afterSingletonsInstantiated).doesNotThrowAnyException();
+    }
+
+    @Test
     void realModeIgnoresPlaceholderProfileForDisabledProvider() {
         AiRuntimeConfigurationValidator validator = validator(
                 properties(false, true, false, false),
