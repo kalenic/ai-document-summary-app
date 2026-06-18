@@ -10,6 +10,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -29,6 +30,9 @@ class OutboxEventServiceIntegrationTest extends PostgresIntegrationTest {
 
     @Autowired
     private ObjectMapper objectMapper;
+
+    @Autowired
+    private TransactionTemplate transactionTemplate;
 
     @BeforeEach
     void cleanDatabase() {
@@ -197,10 +201,10 @@ class OutboxEventServiceIntegrationTest extends PostgresIntegrationTest {
         UUID publishedEventId = Objects.requireNonNull(claimed.getFirst().id(), "publishedEventId must not be null");
         outboxEventService.markPublished(publishedEventId, "publisher-1");
 
-        int deleted = outboxEventRepository.deleteOldPublishedEvents(
+        int deleted = transactionTemplate.execute(status -> outboxEventRepository.deleteOldPublishedEvents(
                 TestClockConfig.FIXED_INSTANT.plusSeconds(1),
                 10
-        );
+        ));
 
         assertThat(deleted).isEqualTo(1);
         assertThat(outboxEventRepository.findById(publishedEventId)).isEmpty();
@@ -221,10 +225,10 @@ class OutboxEventServiceIntegrationTest extends PostgresIntegrationTest {
         UUID failedEventId = Objects.requireNonNull(claimed.getFirst().id(), "failedEventId must not be null");
         outboxEventService.markPublishFailed(failedEventId, "publisher-1", "exhausted");
 
-        int deleted = outboxEventRepository.deleteOldFailedEvents(
+        int deleted = transactionTemplate.execute(status -> outboxEventRepository.deleteOldFailedEvents(
                 TestClockConfig.FIXED_INSTANT.plusSeconds(1),
                 10
-        );
+        ));
 
         assertThat(deleted).isEqualTo(1);
         assertThat(outboxEventRepository.findById(failedEventId)).isEmpty();
@@ -269,11 +273,11 @@ class OutboxEventServiceIntegrationTest extends PostgresIntegrationTest {
         event.setPublishAttemptCount(event.getMaxPublishAttempts());
         outboxEventRepository.save(event);
 
-        int failed = outboxEventRepository.markExhaustedStalePublishingEventsFailed(
+        int failed = transactionTemplate.execute(status -> outboxEventRepository.markExhaustedStalePublishingEventsFailed(
                 TestClockConfig.FIXED_INSTANT,
                 "Outbox publishing lock expired after max publish attempts",
                 10
-        );
+        ));
 
         assertThat(failed).isEqualTo(1);
         var stored = outboxEventRepository.findById(eventId).orElseThrow();
@@ -395,10 +399,10 @@ class OutboxEventServiceIntegrationTest extends PostgresIntegrationTest {
             outboxEventRepository.save(event);
         }
 
-        int deleted = outboxEventRepository.deleteOldPublishedEvents(
+        int deleted = transactionTemplate.execute(status -> outboxEventRepository.deleteOldPublishedEvents(
                 TestClockConfig.FIXED_INSTANT.minus(Duration.ofHours(72)),
                 2
-        );
+        ));
 
         assertThat(deleted).isEqualTo(2);
         assertThat(outboxEventRepository.count()).isEqualTo(1);

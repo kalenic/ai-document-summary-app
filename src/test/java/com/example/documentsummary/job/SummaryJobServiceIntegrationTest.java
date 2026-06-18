@@ -22,6 +22,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Duration;
 import java.util.List;
@@ -38,6 +39,9 @@ class SummaryJobServiceIntegrationTest extends PostgresIntegrationTest {
 
     @Autowired
     private SummaryJobRepository summaryJobRepository;
+
+    @Autowired
+    private TransactionTemplate transactionTemplate;
 
     @BeforeEach
     void cleanDatabase() {
@@ -347,10 +351,10 @@ class SummaryJobServiceIntegrationTest extends PostgresIntegrationTest {
         summaryJobService.markFailed(failedId, failCommand());
         summaryJobService.markStorageDeleted(failedId);
 
-        int deleted = summaryJobRepository.deleteExpiredTerminalJobs(
+        int deleted = transactionTemplate.execute(status -> summaryJobRepository.deleteExpiredTerminalJobs(
                 TestClockConfig.FIXED_INSTANT.plus(Duration.ofHours(25)),
                 10
-        );
+        ));
 
         assertThat(deleted).isEqualTo(2);
         UUID firstJobId = Objects.requireNonNull(completedId, "firstJobId must not be null");

@@ -4,7 +4,6 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.util.List;
@@ -107,7 +106,6 @@ public interface OutboxEventRepository extends JpaRepository<OutboxEvent, UUID>,
     );
 
     @Modifying
-    @Transactional
     @Query(value = """
         UPDATE outbox_events
         SET status = 'FAILED',
@@ -135,7 +133,6 @@ public interface OutboxEventRepository extends JpaRepository<OutboxEvent, UUID>,
     );
 
     @Modifying
-    @Transactional
     @Query(value = """
         DELETE FROM outbox_events
         WHERE id IN (
@@ -153,7 +150,6 @@ public interface OutboxEventRepository extends JpaRepository<OutboxEvent, UUID>,
     );
 
     @Modifying
-    @Transactional
     @Query(value = """
         DELETE FROM outbox_events
         WHERE id IN (
