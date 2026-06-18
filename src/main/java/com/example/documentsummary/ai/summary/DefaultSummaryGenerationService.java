@@ -6,7 +6,6 @@ import com.example.documentsummary.ai.client.model.AiSummarizationRequest;
 import com.example.documentsummary.ai.client.model.AiSummarizationResponse;
 import com.example.documentsummary.ai.client.model.AiTaskType;
 import com.example.documentsummary.ai.exception.AiGenerationException;
-import com.example.documentsummary.ai.model.AiProvider;
 import com.example.documentsummary.ai.plan.AiProcessingPlan;
 import com.example.documentsummary.ai.prompt.AiPrompt;
 import com.example.documentsummary.ai.prompt.AiPromptFactory;

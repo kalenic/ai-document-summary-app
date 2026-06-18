@@ -350,7 +350,7 @@ class SummaryJobServiceIntegrationTest extends PostgresIntegrationTest {
         summaryJobService.markFailed(failedId, failCommand());
         summaryJobService.markStorageDeleted(failedId);
 
-        int deleted = transactionTemplate.execute(status -> summaryJobRepository.deleteExpiredTerminalJobs(
+        Integer deleted = transactionTemplate.execute(status -> summaryJobRepository.deleteExpiredTerminalJobs(
                 TestClockConfig.FIXED_INSTANT.plus(Duration.ofHours(25)),
                 10
         ));

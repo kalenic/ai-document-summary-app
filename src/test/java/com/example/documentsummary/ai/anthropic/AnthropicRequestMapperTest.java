@@ -1,6 +1,5 @@
 package com.example.documentsummary.ai.anthropic;
 
-import com.example.documentsummary.ai.anthropic.model.AnthropicMessage;
 import com.example.documentsummary.ai.anthropic.model.AnthropicMessagesRequest;
 import com.example.documentsummary.ai.client.model.AiSummarizationRequest;
 import com.example.documentsummary.ai.client.model.AiTaskType;

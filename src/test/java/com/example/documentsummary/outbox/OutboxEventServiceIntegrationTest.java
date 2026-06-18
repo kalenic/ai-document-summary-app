@@ -200,7 +200,7 @@ class OutboxEventServiceIntegrationTest extends PostgresIntegrationTest {
         UUID publishedEventId = claimed.getFirst().id();
         outboxEventService.markPublished(publishedEventId, "publisher-1");
 
-        int deleted = transactionTemplate.execute(status -> outboxEventRepository.deleteOldPublishedEvents(
+        Integer deleted = transactionTemplate.execute(status -> outboxEventRepository.deleteOldPublishedEvents(
                 TestClockConfig.FIXED_INSTANT.plusSeconds(1),
                 10
         ));
@@ -224,7 +224,7 @@ class OutboxEventServiceIntegrationTest extends PostgresIntegrationTest {
         UUID failedEventId = claimed.getFirst().id();
         outboxEventService.markPublishFailed(failedEventId, "publisher-1", "exhausted");
 
-        int deleted = transactionTemplate.execute(status -> outboxEventRepository.deleteOldFailedEvents(
+        Integer deleted = transactionTemplate.execute(status -> outboxEventRepository.deleteOldFailedEvents(
                 TestClockConfig.FIXED_INSTANT.plusSeconds(1),
                 10
         ));
@@ -272,7 +272,7 @@ class OutboxEventServiceIntegrationTest extends PostgresIntegrationTest {
         event.setPublishAttemptCount(event.getMaxPublishAttempts());
         outboxEventRepository.save(event);
 
-        int failed = transactionTemplate.execute(status -> outboxEventRepository.markExhaustedStalePublishingEventsFailed(
+        Integer failed = transactionTemplate.execute(status -> outboxEventRepository.markExhaustedStalePublishingEventsFailed(
                 TestClockConfig.FIXED_INSTANT,
                 "Outbox publishing lock expired after max publish attempts",
                 10
@@ -398,7 +398,7 @@ class OutboxEventServiceIntegrationTest extends PostgresIntegrationTest {
             outboxEventRepository.save(event);
         }
 
-        int deleted = transactionTemplate.execute(status -> outboxEventRepository.deleteOldPublishedEvents(
+        Integer deleted = transactionTemplate.execute(status -> outboxEventRepository.deleteOldPublishedEvents(
                 TestClockConfig.FIXED_INSTANT.minus(Duration.ofHours(72)),
                 2
         ));
