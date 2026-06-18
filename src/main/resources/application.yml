@@ -12,7 +12,7 @@ spring:
     name: document-summary-app
 
   datasource:
-    url: ${DB_URL:jdbc:postgresql://localhost:5432/summaryapp}
+    url: ${DB_URL:jdbc:postgresql://localhost:5433/summaryapp}
     username: ${DB_USER:summary}
     password: ${DB_PASSWORD:summary}
   jpa:
