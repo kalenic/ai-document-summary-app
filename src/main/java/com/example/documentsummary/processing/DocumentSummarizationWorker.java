@@ -5,8 +5,6 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.stereotype.Component;
 
-import java.util.Objects;
-
 @Component
 public class DocumentSummarizationWorker {
 
@@ -17,11 +15,8 @@ public class DocumentSummarizationWorker {
             SummarizationJobProcessor summarizationJobProcessor,
             ObjectMapper objectMapper
     ) {
-        this.summarizationJobProcessor = Objects.requireNonNull(
-                summarizationJobProcessor,
-                "summarizationJobProcessor must not be null"
-        );
-        this.objectMapper = Objects.requireNonNull(objectMapper, "objectMapper must not be null");
+        this.summarizationJobProcessor = summarizationJobProcessor;
+        this.objectMapper = objectMapper;
     }
 
     @KafkaListener(

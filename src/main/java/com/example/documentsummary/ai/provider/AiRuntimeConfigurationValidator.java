@@ -12,7 +12,6 @@ import java.util.Collections;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Locale;
-import java.util.Objects;
 import java.util.Set;
 
 @Component
@@ -29,13 +28,10 @@ public class AiRuntimeConfigurationValidator implements SmartInitializingSinglet
             AiProfileRepository profileRepository,
             List<AiClient> aiClients
     ) {
-        this.aiProperties = Objects.requireNonNull(aiProperties, "aiProperties must not be null");
-        this.availabilityService = Objects.requireNonNull(
-                availabilityService,
-                "availabilityService must not be null"
-        );
-        this.profileRepository = Objects.requireNonNull(profileRepository, "profileRepository must not be null");
-        this.aiClients = List.copyOf(Objects.requireNonNull(aiClients, "aiClients must not be null"));
+        this.aiProperties = aiProperties;
+        this.availabilityService = availabilityService;
+        this.profileRepository = profileRepository;
+        this.aiClients = List.copyOf(aiClients);
     }
 
     @Override
@@ -136,20 +132,17 @@ public class AiRuntimeConfigurationValidator implements SmartInitializingSinglet
     }
 
     private Set<AiProvider> enabledRealProviders(AiProperties.Providers providers) {
-        AiProperties.Providers nonNullProviders =
-                Objects.requireNonNull(providers, "providers must not be null");
-
         EnumSet<AiProvider> enabledProviders = EnumSet.noneOf(AiProvider.class);
 
-        if (nonNullProviders.openai() != null && nonNullProviders.openai().enabled()) {
+        if (providers.openai() != null && providers.openai().enabled()) {
             enabledProviders.add(AiProvider.OPENAI);
         }
 
-        if (nonNullProviders.anthropic() != null && nonNullProviders.anthropic().enabled()) {
+        if (providers.anthropic() != null && providers.anthropic().enabled()) {
             enabledProviders.add(AiProvider.ANTHROPIC);
         }
 
-        if (nonNullProviders.gemini() != null && nonNullProviders.gemini().enabled()) {
+        if (providers.gemini() != null && providers.gemini().enabled()) {
             enabledProviders.add(AiProvider.GOOGLE_GEMINI);
         }
 

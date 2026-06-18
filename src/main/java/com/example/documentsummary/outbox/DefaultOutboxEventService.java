@@ -11,7 +11,6 @@ import org.springframework.stereotype.Service;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
-import java.util.Objects;
 import java.util.UUID;
 
 @Service
@@ -29,12 +28,9 @@ public class DefaultOutboxEventService implements OutboxEventService {
             OutboxProperties outboxProperties,
             Clock clock
     ) {
-        this.outboxEventRepository = Objects.requireNonNull(
-                outboxEventRepository,
-                "outboxEventRepository must not be null"
-        );
-        this.outboxProperties = Objects.requireNonNull(outboxProperties, "outboxProperties must not be null");
-        this.clock = Objects.requireNonNull(clock, "clock must not be null");
+        this.outboxEventRepository = outboxEventRepository;
+        this.outboxProperties = outboxProperties;
+        this.clock = clock;
     }
 
     @Override

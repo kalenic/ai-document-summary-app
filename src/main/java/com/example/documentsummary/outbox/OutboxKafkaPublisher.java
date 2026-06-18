@@ -20,7 +20,6 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
-import java.util.Objects;
 import java.util.UUID;
 
 @Component
@@ -74,8 +73,7 @@ public class OutboxKafkaPublisher {
     }
 
     private void publishSingleEvent(OutboxEventToPublish event, String publisherOwner) {
-        UUID eventId = Objects.requireNonNull(event.id(), "eventId must not be null");
-        String nonNullPublisherOwner = Objects.requireNonNull(publisherOwner, "publisherOwner must not be null");
+        UUID eventId = event.id();
 
         try {
             UUID jobId = extractJobId(event.payloadJson());
@@ -94,10 +92,10 @@ public class OutboxKafkaPublisher {
 
             kafkaTemplate.send(record).get();
 
-            outboxEventService.markPublished(eventId, nonNullPublisherOwner);
+            outboxEventService.markPublished(eventId, publisherOwner);
         } catch (Exception ex) {
             log.warn("Failed to publish outbox event {}", eventId, ex);
-            handlePublishFailure(eventId, nonNullPublisherOwner, ex);
+            handlePublishFailure(eventId, publisherOwner, ex);
         }
     }
 
@@ -107,24 +105,21 @@ public class OutboxKafkaPublisher {
     }
 
     private void handlePublishFailure(UUID eventId, String publisherOwner, Exception ex) {
-        UUID nonNullEventId = Objects.requireNonNull(eventId, "eventId must not be null");
-        String nonNullPublisherOwner = Objects.requireNonNull(publisherOwner, "publisherOwner must not be null");
-
         String safeError = truncate(ex.getMessage() != null ? ex.getMessage() : "Kafka publish failed", 1000);
 
-        var event = outboxEventRepository.findById(nonNullEventId).orElse(null);
+        var event = outboxEventRepository.findById(eventId).orElse(null);
         if (event == null) {
             return;
         }
 
         if (event.getPublishAttemptCount() >= event.getMaxPublishAttempts()) {
-            outboxEventService.markPublishFailed(nonNullEventId, nonNullPublisherOwner, safeError);
+            outboxEventService.markPublishFailed(eventId, publisherOwner, safeError);
             return;
         }
 
         Duration backoff = Duration.ofSeconds(Math.min(30, event.getPublishAttemptCount() * 5L));
         Instant nextAttemptAt = clock.instant().plus(backoff);
-        outboxEventService.markPendingForRetry(nonNullEventId, nonNullPublisherOwner, nextAttemptAt, safeError);
+        outboxEventService.markPendingForRetry(eventId, publisherOwner, nextAttemptAt, safeError);
     }
 
     private static String truncate(String value, int maxLength) {

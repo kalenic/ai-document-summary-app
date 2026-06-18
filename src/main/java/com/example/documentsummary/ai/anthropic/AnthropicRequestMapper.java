@@ -7,24 +7,20 @@ import com.example.documentsummary.ai.prompt.AiPrompt;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
-import java.util.Objects;
 
 @Component
 public class AnthropicRequestMapper {
 
     public AnthropicMessagesRequest toAnthropicRequest(AiSummarizationRequest request) {
-        AiSummarizationRequest nonNullRequest =
-                Objects.requireNonNull(request, "request must not be null");
-
-        AiPrompt prompt = nonNullRequest.prompt();
+        AiPrompt prompt = request.prompt();
 
         String userContent = prompt.userInstruction()
                 + "\n\n"
                 + prompt.sourceText();
 
         return new AnthropicMessagesRequest(
-                nonNullRequest.processingPlan().profile().model(),
-                nonNullRequest.processingPlan().profile().maxOutputTokens(),
+                request.processingPlan().profile().model(),
+                request.processingPlan().profile().maxOutputTokens(),
                 prompt.systemInstruction(),
                 List.of(AnthropicMessage.user(userContent))
         );

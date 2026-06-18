@@ -8,8 +8,6 @@ import com.example.documentsummary.processing.token.TokenEstimator;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
-import java.util.Objects;
-
 @Component
 @ConditionalOnProperty(
         prefix = "app.ai.fake",
@@ -23,7 +21,7 @@ public class FakeAiClient implements AiClient {
     private final TokenEstimator tokenEstimator;
 
     public FakeAiClient(TokenEstimator tokenEstimator) {
-        this.tokenEstimator = Objects.requireNonNull(tokenEstimator, "tokenEstimator must not be null");
+        this.tokenEstimator = tokenEstimator;
     }
 
     @Override
@@ -33,15 +31,13 @@ public class FakeAiClient implements AiClient {
 
     @Override
     public AiSummarizationResponse summarize(AiSummarizationRequest request) {
-        AiSummarizationRequest nonNullRequest = Objects.requireNonNull(request, "request must not be null");
-
-        String summary = switch (nonNullRequest.taskType()) {
-            case SINGLE_DOCUMENT_SUMMARY -> singleDocumentSummary(nonNullRequest);
-            case CHUNK_SUMMARY -> chunkSummary(nonNullRequest);
-            case FINAL_COMBINED_SUMMARY -> finalCombinedSummary(nonNullRequest);
+        String summary = switch (request.taskType()) {
+            case SINGLE_DOCUMENT_SUMMARY -> singleDocumentSummary(request);
+            case CHUNK_SUMMARY -> chunkSummary(request);
+            case FINAL_COMBINED_SUMMARY -> finalCombinedSummary(request);
         };
 
-        int inputTokens = tokenEstimator.estimate(fullPromptText(nonNullRequest)).estimatedInputTokens();
+        int inputTokens = tokenEstimator.estimate(fullPromptText(request)).estimatedInputTokens();
         int outputTokens = tokenEstimator.estimate(summary).estimatedInputTokens();
 
         return new AiSummarizationResponse(

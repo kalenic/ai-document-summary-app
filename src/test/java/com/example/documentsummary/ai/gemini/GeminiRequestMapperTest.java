@@ -55,8 +55,7 @@ class GeminiRequestMapperTest {
     @Test
     void rejectsNullRequest() {
         assertThatThrownBy(() -> mapper.toGeminiRequest(null))
-                .isInstanceOf(NullPointerException.class)
-                .hasMessage("request must not be null");
+                .isInstanceOf(NullPointerException.class);
     }
 
     private static AiSummarizationRequest summarizationRequest(String sourceText) {

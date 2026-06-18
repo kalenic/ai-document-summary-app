@@ -28,7 +28,6 @@ import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientResponseException;
 
 import java.util.Map;
-import java.util.Objects;
 import java.util.stream.Collectors;
 
 @Component
@@ -54,22 +53,13 @@ public class AnthropicClient implements AiClient {
             AnthropicRequestMapper requestMapper,
             ObjectMapper objectMapper
     ) {
-        Objects.requireNonNull(restClientBuilder, "restClientBuilder must not be null");
-        RestClientFactory nonNullRestClientFactory =
-                Objects.requireNonNull(restClientFactory, "restClientFactory must not be null");
-        AiProperties nonNullAiProperties = Objects.requireNonNull(aiProperties, "aiProperties must not be null");
-
-        this.properties = Objects.requireNonNull(
-                nonNullAiProperties.providers().anthropic(),
-                "anthropic provider properties must not be null"
-        );
-
-        this.requestMapper = Objects.requireNonNull(requestMapper, "requestMapper must not be null");
-        this.objectMapper = Objects.requireNonNull(objectMapper, "objectMapper must not be null");
+        this.properties = aiProperties.providers().anthropic();
+        this.requestMapper = requestMapper;
+        this.objectMapper = objectMapper;
 
         validateProperties(this.properties);
 
-        this.restClient = nonNullRestClientFactory.create(
+        this.restClient = restClientFactory.create(
                 restClientBuilder,
                 this.properties.baseUrl(),
                 this.properties.timeout(),
@@ -88,14 +78,8 @@ public class AnthropicClient implements AiClient {
 
     @Override
     public AiSummarizationResponse summarize(AiSummarizationRequest request) {
-        AiSummarizationRequest nonNullRequest =
-                Objects.requireNonNull(request, "request must not be null");
-
-        AnthropicMessagesRequest anthropicRequest = Objects.requireNonNull(
-                requestMapper.toAnthropicRequest(nonNullRequest),
-                "anthropicRequest must not be null"
-        );
-        String modelName = nonNullRequest.processingPlan().profile().model();
+        AnthropicMessagesRequest anthropicRequest = requestMapper.toAnthropicRequest(request);
+        String modelName = request.processingPlan().profile().model();
 
         try {
             AnthropicMessagesResponse response = restClient.post()
@@ -122,18 +106,23 @@ public class AnthropicClient implements AiClient {
     }
 
     private AiSummarizationResponse mapResponse(AnthropicMessagesResponse response, String modelName) {
-        AnthropicMessagesResponse nonNullResponse =
-                Objects.requireNonNull(response, "Anthropic response must not be null");
-
-        if (nonNullResponse.error() != null) {
+        if (response == null) {
             throw AiProviderExceptionSupport.unexpectedResponse(
                     AiProvider.ANTHROPIC,
                     modelName,
-                    safeErrorMessage(nonNullResponse.error())
+                    "Anthropic returned empty response"
             );
         }
 
-        String outputText = extractText(nonNullResponse);
+        if (response.error() != null) {
+            throw AiProviderExceptionSupport.unexpectedResponse(
+                    AiProvider.ANTHROPIC,
+                    modelName,
+                    safeErrorMessage(response.error())
+            );
+        }
+
+        String outputText = extractText(response);
         if (outputText == null || outputText.isBlank()) {
             throw AiProviderExceptionSupport.unexpectedResponse(
                     AiProvider.ANTHROPIC,
@@ -142,7 +131,7 @@ public class AnthropicClient implements AiClient {
             );
         }
 
-        AnthropicUsage usage = nonNullResponse.usage();
+        AnthropicUsage usage = response.usage();
         AiTokenUsage tokenUsage;
         if (usage == null) {
             tokenUsage = AiTokenUsage.missing();

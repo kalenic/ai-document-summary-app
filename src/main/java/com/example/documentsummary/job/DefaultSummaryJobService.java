@@ -26,7 +26,6 @@ import org.springframework.stereotype.Service;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
-import java.util.Objects;
 import java.util.UUID;
 
 @Service
@@ -47,56 +46,38 @@ public class DefaultSummaryJobService implements SummaryJobService {
             TemporaryFileStorage temporaryFileStorage,
             Clock clock
     ) {
-        this.summaryJobRepository = Objects.requireNonNull(
-                summaryJobRepository,
-                "summaryJobRepository must not be null"
-        );
-        this.summaryJobEventRecorder = Objects.requireNonNull(
-                summaryJobEventRecorder,
-                "summaryJobEventRecorder must not be null"
-        );
-        this.maintenanceProperties = Objects.requireNonNull(
-                maintenanceProperties,
-                "maintenanceProperties must not be null"
-        );
-        this.safeErrorMessageResolver = Objects.requireNonNull(
-                safeErrorMessageResolver,
-                "safeErrorMessageResolver must not be null"
-        );
-        this.temporaryFileStorage = Objects.requireNonNull(
-                temporaryFileStorage,
-                "temporaryFileStorage must not be null"
-        );
-        this.clock = Objects.requireNonNull(clock, "clock must not be null");
+        this.summaryJobRepository = summaryJobRepository;
+        this.summaryJobEventRecorder = summaryJobEventRecorder;
+        this.maintenanceProperties = maintenanceProperties;
+        this.safeErrorMessageResolver = safeErrorMessageResolver;
+        this.temporaryFileStorage = temporaryFileStorage;
+        this.clock = clock;
     }
 
     @Override
     @Transactional
     public CreatedSummaryJob createPendingJob(CreateSummaryJobCommand command) {
-        CreateSummaryJobCommand nonNullCommand =
-                Objects.requireNonNull(command, "command must not be null");
-
         Instant now = clock.instant();
 
         var job = new SummaryJob();
-        job.setId(nonNullCommand.jobId());
+        job.setId(command.jobId());
         job.setStatus(SummaryJobStatus.PENDING);
 
         job.setResultType(null);
         job.setErrorCode(null);
         job.setErrorMessage(null);
 
-        job.setOriginalFilename(nonNullCommand.originalFilename());
-        job.setContentType(nonNullCommand.contentType());
-        job.setFileSizeBytes(nonNullCommand.fileSizeBytes());
+        job.setOriginalFilename(command.originalFilename());
+        job.setContentType(command.contentType());
+        job.setFileSizeBytes(command.fileSizeBytes());
 
-        job.setStorageBucket(nonNullCommand.storageBucket());
-        job.setStorageKey(nonNullCommand.storageKey());
-        job.setStorageExpiresAt(nonNullCommand.storageExpiresAt());
+        job.setStorageBucket(command.storageBucket());
+        job.setStorageKey(command.storageKey());
+        job.setStorageExpiresAt(command.storageExpiresAt());
         job.setStorageDeletedAt(null);
 
-        job.setSelectionType(nonNullCommand.selectionType());
-        job.setRequestedMode(nonNullCommand.requestedMode());
+        job.setSelectionType(command.selectionType());
+        job.setRequestedMode(command.requestedMode());
         job.setSelectedMode(null);
         job.setSelectedAiProvider(null);
         job.setSelectedAiModel(null);
@@ -136,16 +117,15 @@ public class DefaultSummaryJobService implements SummaryJobService {
 
     @Override
     public JobStatusView getJobStatus(UUID jobId) {
-        UUID nonNullJobId = Objects.requireNonNull(jobId, "jobId must not be null");
         Instant now = clock.instant();
 
-        var job = summaryJobRepository.findById(nonNullJobId)
-                .orElseThrow(() -> new JobNotFoundException(nonNullJobId));
+        var job = summaryJobRepository.findById(jobId)
+                .orElseThrow(() -> new JobNotFoundException(jobId));
 
         if ((job.getStatus() == SummaryJobStatus.COMPLETED || job.getStatus() == SummaryJobStatus.FAILED)
                 && job.getResultExpiresAt() != null
                 && job.getResultExpiresAt().isBefore(now)) {
-            throw new JobNotFoundException(nonNullJobId);
+            throw new JobNotFoundException(jobId);
         }
 
         return new JobStatusView(
@@ -170,15 +150,13 @@ public class DefaultSummaryJobService implements SummaryJobService {
     @Override
     @Transactional
     public ClaimJobResult tryClaimForProcessing(UUID jobId, String workerId) {
-        UUID nonNullJobId = Objects.requireNonNull(jobId, "jobId must not be null");
-        String nonNullWorkerId = Objects.requireNonNull(workerId, "workerId must not be null");
         Instant now = clock.instant();
         Instant lockExpiresAt = now.plus(maintenanceProperties.processingLockTimeout());
 
-        int updated = summaryJobRepository.tryClaimForProcessing(nonNullJobId, nonNullWorkerId, lockExpiresAt, now);
+        int updated = summaryJobRepository.tryClaimForProcessing(jobId, workerId, lockExpiresAt, now);
         if (updated == 1) {
-            var job = summaryJobRepository.findById(nonNullJobId)
-                    .orElseThrow(() -> new JobNotFoundException(nonNullJobId));
+            var job = summaryJobRepository.findById(jobId)
+                    .orElseThrow(() -> new JobNotFoundException(jobId));
 
             return new ClaimJobResult.Claimed(
                     new ProcessingJobSnapshot(
@@ -194,7 +172,7 @@ public class DefaultSummaryJobService implements SummaryJobService {
             );
         }
 
-        var existing = summaryJobRepository.findById(nonNullJobId);
+        var existing = summaryJobRepository.findById(jobId);
         if (existing.isEmpty()) {
             return new ClaimJobResult.NotClaimed(ClaimRejectionReason.NOT_FOUND);
         }
@@ -213,46 +191,34 @@ public class DefaultSummaryJobService implements SummaryJobService {
     @Override
     @Transactional
     public void markCompletedWithSummary(UUID jobId, CompleteSummaryCommand command) {
-        UUID nonNullJobId = Objects.requireNonNull(jobId, "jobId must not be null");
-        CompleteSummaryCommand nonNullCommand =
-                Objects.requireNonNull(command, "command must not be null");
-
         Instant now = clock.instant();
         Instant resultExpiresAt = now.plus(maintenanceProperties.resultTtl());
 
-        AiTokenUsage aiTokenUsage = Objects.requireNonNull(
-                nonNullCommand.aiTokenUsage(),
-                "aiTokenUsage must not be null"
-        );
-
-        String aiTokenUsageSource = Objects.requireNonNull(
-                aiTokenUsage.source(),
-                "aiTokenUsage source must not be null"
-        ).name();
+        AiTokenUsage aiTokenUsage = command.aiTokenUsage();
 
         int updated = summaryJobRepository.markCompletedWithSummary(
-                nonNullJobId,
-                nonNullCommand.summaryText(),
-                nonNullCommand.contentMetrics().characterCount(),
-                nonNullCommand.contentMetrics().wordCount(),
-                nonNullCommand.tokenEstimate().estimatedInputTokens(),
-                nonNullCommand.estimatedOutputTokens(),
-                nonNullCommand.chunkCount(),
-                nonNullCommand.aiCallCount(),
+                jobId,
+                command.summaryText(),
+                command.contentMetrics().characterCount(),
+                command.contentMetrics().wordCount(),
+                command.tokenEstimate().estimatedInputTokens(),
+                command.estimatedOutputTokens(),
+                command.chunkCount(),
+                command.aiCallCount(),
                 aiTokenUsage.inputTokens(),
                 aiTokenUsage.outputTokens(),
                 aiTokenUsage.totalTokens(),
-                aiTokenUsageSource,
-                nonNullCommand.selectedMode().name(),
-                nonNullCommand.selectedProvider().name(),
-                nonNullCommand.selectedModel(),
+                aiTokenUsage.source().name(),
+                command.selectedMode().name(),
+                command.selectedProvider().name(),
+                command.selectedModel(),
                 now,
                 resultExpiresAt
         );
 
         if (updated == 0) {
             throw new InvalidJobStateTransitionException(
-                    "Could not transition job to COMPLETED: " + nonNullJobId
+                    "Could not transition job to COMPLETED: " + jobId
             );
         }
     }
@@ -278,27 +244,22 @@ public class DefaultSummaryJobService implements SummaryJobService {
     }
 
     private void markCompletedWithoutSummary(UUID jobId, String resultType, ContentMetrics contentMetrics) {
-        UUID nonNullJobId = Objects.requireNonNull(jobId, "jobId must not be null");
-        String nonNullResultType = Objects.requireNonNull(resultType, "resultType must not be null");
-        ContentMetrics nonNullContentMetrics =
-                Objects.requireNonNull(contentMetrics, "contentMetrics must not be null");
-
         Instant now = clock.instant();
         Instant resultExpiresAt = now.plus(maintenanceProperties.resultTtl());
 
         int updated = summaryJobRepository.markCompletedWithoutSummary(
-                nonNullJobId,
-                nonNullResultType,
-                nonNullContentMetrics.characterCount(),
-                nonNullContentMetrics.wordCount(),
-                nonNullContentMetrics.estimatedTokens(),
+                jobId,
+                resultType,
+                contentMetrics.characterCount(),
+                contentMetrics.wordCount(),
+                contentMetrics.estimatedTokens(),
                 now,
                 resultExpiresAt
         );
 
         if (updated == 0) {
             throw new InvalidJobStateTransitionException(
-                    "Could not transition job to COMPLETED: " + nonNullJobId
+                    "Could not transition job to COMPLETED: " + jobId
             );
         }
     }
@@ -306,38 +267,34 @@ public class DefaultSummaryJobService implements SummaryJobService {
     @Override
     @Transactional
     public void markFailed(UUID jobId, FailJobCommand command) {
-        UUID nonNullJobId = Objects.requireNonNull(jobId, "jobId must not be null");
-        FailJobCommand nonNullCommand =
-                Objects.requireNonNull(command, "command must not be null");
-
         Instant now = clock.instant();
         Instant resultExpiresAt = now.plus(maintenanceProperties.failedResultTtl());
 
-        ContentMetrics contentMetrics = nonNullCommand.contentMetrics();
+        ContentMetrics contentMetrics = command.contentMetrics();
 
         Integer characterCount = contentMetrics != null ? contentMetrics.characterCount() : null;
         Integer wordCount = contentMetrics != null ? contentMetrics.wordCount() : null;
-        Integer estimatedInputTokens = nonNullCommand.tokenEstimate() != null
-                ? nonNullCommand.tokenEstimate().estimatedInputTokens()
+        Integer estimatedInputTokens = command.tokenEstimate() != null
+                ? command.tokenEstimate().estimatedInputTokens()
                 : null;
 
-        String selectedMode = nonNullCommand.selectedMode() != null
-                ? nonNullCommand.selectedMode().name()
+        String selectedMode = command.selectedMode() != null
+                ? command.selectedMode().name()
                 : null;
-        String selectedProvider = nonNullCommand.selectedProvider() != null
-                ? nonNullCommand.selectedProvider().name()
+        String selectedProvider = command.selectedProvider() != null
+                ? command.selectedProvider().name()
                 : null;
-        String selectedModel = nonNullCommand.selectedModel();
+        String selectedModel = command.selectedModel();
 
         int updated = summaryJobRepository.markFailed(
-                nonNullJobId,
-                Objects.requireNonNull(nonNullCommand.errorCode(), "errorCode must not be null").name(),
-                Objects.requireNonNull(nonNullCommand.safeErrorMessage(), "safeErrorMessage must not be null"),
+                jobId,
+                command.errorCode().name(),
+                command.safeErrorMessage(),
                 characterCount,
                 wordCount,
                 estimatedInputTokens,
-                nonNullCommand.chunkCount(),
-                nonNullCommand.aiCallCount(),
+                command.chunkCount(),
+                command.aiCallCount(),
                 selectedMode,
                 selectedProvider,
                 selectedModel,
@@ -347,7 +304,7 @@ public class DefaultSummaryJobService implements SummaryJobService {
 
         if (updated == 0) {
             throw new InvalidJobStateTransitionException(
-                    "Could not transition job to FAILED: " + nonNullJobId
+                    "Could not transition job to FAILED: " + jobId
             );
         }
     }
@@ -355,35 +312,31 @@ public class DefaultSummaryJobService implements SummaryJobService {
     @Override
     @Transactional
     public void scheduleRetry(UUID jobId, ScheduleRetryCommand command) {
-        UUID nonNullJobId = Objects.requireNonNull(jobId, "jobId must not be null");
-        ScheduleRetryCommand nonNullCommand =
-                Objects.requireNonNull(command, "command must not be null");
-
         Instant now = clock.instant();
 
-        var job = summaryJobRepository.findById(nonNullJobId)
-                .orElseThrow(() -> new JobNotFoundException(nonNullJobId));
+        var job = summaryJobRepository.findById(jobId)
+                .orElseThrow(() -> new JobNotFoundException(jobId));
 
         if (job.getStatus() != SummaryJobStatus.PROCESSING) {
-            throw new InvalidJobStateTransitionException("Job is not in PROCESSING state: " + nonNullJobId);
+            throw new InvalidJobStateTransitionException("Job is not in PROCESSING state: " + jobId);
         }
 
         if (job.getAttemptCount() < job.getMaxAttempts()) {
-            int updated = summaryJobRepository.resetToPendingForRetry(nonNullJobId, now);
+            int updated = summaryJobRepository.resetToPendingForRetry(jobId, now);
             if (updated == 0) {
                 throw new InvalidJobStateTransitionException(
-                        "Could not transition job to PENDING for retry: " + nonNullJobId
+                        "Could not transition job to PENDING for retry: " + jobId
                 );
             }
 
-            Instant nextAttemptAt = now.plus(nonNullCommand.delay());
-            summaryJobEventRecorder.recordProcessingRequested(nonNullJobId, nextAttemptAt);
+            Instant nextAttemptAt = now.plus(command.delay());
+            summaryJobEventRecorder.recordProcessingRequested(jobId, nextAttemptAt);
             return;
         }
 
-        markFailed(nonNullJobId, new FailJobCommand(
-                nonNullCommand.lastErrorCode(),
-                nonNullCommand.safeMessage(),
+        markFailed(jobId, new FailJobCommand(
+                command.lastErrorCode(),
+                command.safeMessage(),
                 null,
                 null,
                 null,
@@ -446,10 +399,9 @@ public class DefaultSummaryJobService implements SummaryJobService {
     @Override
     @Transactional
     public void markStorageDeleted(UUID jobId) {
-        UUID nonNullJobId = Objects.requireNonNull(jobId, "jobId must not be null");
         Instant now = clock.instant();
 
-        summaryJobRepository.markStorageDeleted(nonNullJobId, now, now);
+        summaryJobRepository.markStorageDeleted(jobId, now, now);
     }
 
     @Override

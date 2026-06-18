@@ -7,8 +7,6 @@ import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
-import java.util.Objects;
-
 @Component
 public class SummaryJobMaintenanceScheduler {
 
@@ -21,11 +19,8 @@ public class SummaryJobMaintenanceScheduler {
             SummaryJobService summaryJobService,
             MaintenanceProperties maintenanceProperties
     ) {
-        this.summaryJobService = Objects.requireNonNull(summaryJobService, "summaryJobService must not be null");
-        this.maintenanceProperties = Objects.requireNonNull(
-                maintenanceProperties,
-                "maintenanceProperties must not be null"
-        );
+        this.summaryJobService = summaryJobService;
+        this.maintenanceProperties = maintenanceProperties;
     }
 
     @Scheduled(fixedDelayString = "${app.jobs.stale-processing-recovery.interval}")

@@ -17,5 +17,12 @@ public record FailJobCommand(
         AiProvider selectedProvider,
         String selectedModel
 ) {
+    public FailJobCommand {
+        if (errorCode == null) {
+            throw new IllegalArgumentException("errorCode must not be null");
+        }
+        if (safeErrorMessage == null || safeErrorMessage.isBlank()) {
+            throw new IllegalArgumentException("safeErrorMessage must not be blank");
+        }
+    }
 }
-

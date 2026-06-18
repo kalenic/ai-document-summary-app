@@ -2,19 +2,15 @@ package com.example.documentsummary.ai.prompt;
 
 import org.springframework.stereotype.Service;
 
-import java.util.Objects;
-
 @Service
 public class DefaultAiPromptFactory implements AiPromptFactory {
 
     @Override
     public AiPrompt createPrompt(AiPromptRequest request) {
-        AiPromptRequest nonNullRequest = Objects.requireNonNull(request, "request must not be null");
-
-        return switch (nonNullRequest.taskType()) {
-            case SINGLE_DOCUMENT_SUMMARY -> singleDocumentPrompt(nonNullRequest);
-            case CHUNK_SUMMARY -> chunkSummaryPrompt(nonNullRequest);
-            case FINAL_COMBINED_SUMMARY -> finalCombinedSummaryPrompt(nonNullRequest);
+        return switch (request.taskType()) {
+            case SINGLE_DOCUMENT_SUMMARY -> singleDocumentPrompt(request);
+            case CHUNK_SUMMARY -> chunkSummaryPrompt(request);
+            case FINAL_COMBINED_SUMMARY -> finalCombinedSummaryPrompt(request);
         };
     }
 

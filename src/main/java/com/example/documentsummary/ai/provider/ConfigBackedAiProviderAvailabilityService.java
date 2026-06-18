@@ -6,7 +6,6 @@ import org.springframework.stereotype.Service;
 
 import java.util.Collections;
 import java.util.EnumSet;
-import java.util.Objects;
 import java.util.Set;
 
 @Service
@@ -16,10 +15,8 @@ public class ConfigBackedAiProviderAvailabilityService implements AiProviderAvai
     private final Set<AiProvider> availableProviders;
 
     public ConfigBackedAiProviderAvailabilityService(AiProperties aiProperties) {
-        AiProperties nonNullProperties = Objects.requireNonNull(aiProperties, "aiProperties must not be null");
-
-        boolean fakeEnabled = nonNullProperties.fake().enabled();
-        Set<AiProvider> enabledRealProviders = enabledRealProviders(nonNullProperties.providers());
+        boolean fakeEnabled = aiProperties.fake().enabled();
+        Set<AiProvider> enabledRealProviders = enabledRealProviders(aiProperties.providers());
 
         if (fakeEnabled) {
             this.runtimeMode = AiRuntimeMode.FAKE;
@@ -49,20 +46,17 @@ public class ConfigBackedAiProviderAvailabilityService implements AiProviderAvai
     }
 
     private Set<AiProvider> enabledRealProviders(AiProperties.Providers providers) {
-        AiProperties.Providers nonNullProviders =
-                Objects.requireNonNull(providers, "providers must not be null");
-
         EnumSet<AiProvider> enabledProviders = EnumSet.noneOf(AiProvider.class);
 
-        if (nonNullProviders.openai() != null && nonNullProviders.openai().enabled()) {
+        if (providers.openai() != null && providers.openai().enabled()) {
             enabledProviders.add(AiProvider.OPENAI);
         }
 
-        if (nonNullProviders.anthropic() != null && nonNullProviders.anthropic().enabled()) {
+        if (providers.anthropic() != null && providers.anthropic().enabled()) {
             enabledProviders.add(AiProvider.ANTHROPIC);
         }
 
-        if (nonNullProviders.gemini() != null && nonNullProviders.gemini().enabled()) {
+        if (providers.gemini() != null && providers.gemini().enabled()) {
             enabledProviders.add(AiProvider.GOOGLE_GEMINI);
         }
 

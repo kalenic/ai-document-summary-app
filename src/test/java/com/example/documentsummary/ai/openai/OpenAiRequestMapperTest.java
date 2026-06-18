@@ -50,8 +50,7 @@ class OpenAiRequestMapperTest {
     @Test
     void rejectsNullRequest() {
         assertThatThrownBy(() -> mapper.toOpenAiRequest(null))
-                .isInstanceOf(NullPointerException.class)
-                .hasMessage("request must not be null");
+                .isInstanceOf(NullPointerException.class);
     }
 
     private static AiSummarizationRequest summarizationRequest(String sourceText) {

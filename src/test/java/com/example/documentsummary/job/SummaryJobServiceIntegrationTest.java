@@ -26,7 +26,6 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Duration;
 import java.util.List;
-import java.util.Objects;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -357,8 +356,8 @@ class SummaryJobServiceIntegrationTest extends PostgresIntegrationTest {
         ));
 
         assertThat(deleted).isEqualTo(2);
-        UUID firstJobId = Objects.requireNonNull(completedId, "firstJobId must not be null");
-        UUID secondJobId = Objects.requireNonNull(failedId, "secondJobId must not be null");
+        UUID firstJobId = completedId;
+        UUID secondJobId = failedId;
         assertThat(summaryJobRepository.findById(firstJobId)).isEmpty();
         assertThat(summaryJobRepository.findById(secondJobId)).isEmpty();
     }
@@ -407,7 +406,6 @@ class SummaryJobServiceIntegrationTest extends PostgresIntegrationTest {
     }
 
     private SummaryJob requireStoredJob(UUID jobId) {
-        UUID nonNullJobId = Objects.requireNonNull(jobId, "jobId must not be null");
-        return summaryJobRepository.findById(nonNullJobId).orElseThrow();
+        return summaryJobRepository.findById(jobId).orElseThrow();
     }
 }

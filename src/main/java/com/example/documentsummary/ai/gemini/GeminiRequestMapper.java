@@ -8,16 +8,12 @@ import com.example.documentsummary.ai.prompt.AiPrompt;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
-import java.util.Objects;
 
 @Component
 public class GeminiRequestMapper {
 
     public GeminiGenerateContentRequest toGeminiRequest(AiSummarizationRequest request) {
-        AiSummarizationRequest nonNullRequest =
-                Objects.requireNonNull(request, "request must not be null");
-
-        AiPrompt prompt = nonNullRequest.prompt();
+        AiPrompt prompt = request.prompt();
 
         String userContent = prompt.userInstruction()
                 + "\n\n"
@@ -26,7 +22,7 @@ public class GeminiRequestMapper {
         return new GeminiGenerateContentRequest(
                 GeminiContent.system(prompt.systemInstruction()),
                 List.of(GeminiContent.user(userContent)),
-                new GeminiGenerationConfig(nonNullRequest.processingPlan().profile().maxOutputTokens())
+                new GeminiGenerationConfig(request.processingPlan().profile().maxOutputTokens())
         );
     }
 }

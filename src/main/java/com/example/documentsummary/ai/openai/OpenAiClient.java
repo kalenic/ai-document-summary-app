@@ -27,7 +27,6 @@ import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientResponseException;
 
 import java.util.Map;
-import java.util.Objects;
 
 @Component
 @ConditionalOnProperty(
@@ -52,22 +51,13 @@ public class OpenAiClient implements AiClient {
             OpenAiRequestMapper requestMapper,
             ObjectMapper objectMapper
     ) {
-        Objects.requireNonNull(restClientBuilder, "restClientBuilder must not be null");
-        RestClientFactory nonNullRestClientFactory =
-                Objects.requireNonNull(restClientFactory, "restClientFactory must not be null");
-        AiProperties nonNullAiProperties = Objects.requireNonNull(aiProperties, "aiProperties must not be null");
-
-        this.properties = Objects.requireNonNull(
-                nonNullAiProperties.providers().openai(),
-                "openai provider properties must not be null"
-        );
-
-        this.requestMapper = Objects.requireNonNull(requestMapper, "requestMapper must not be null");
-        this.objectMapper = Objects.requireNonNull(objectMapper, "objectMapper must not be null");
+        this.properties = aiProperties.providers().openai();
+        this.requestMapper = requestMapper;
+        this.objectMapper = objectMapper;
 
         validateProperties(this.properties);
 
-        this.restClient = nonNullRestClientFactory.create(
+        this.restClient = restClientFactory.create(
                 restClientBuilder,
                 this.properties.baseUrl(),
                 this.properties.timeout(),
@@ -85,14 +75,8 @@ public class OpenAiClient implements AiClient {
 
     @Override
     public AiSummarizationResponse summarize(AiSummarizationRequest request) {
-        AiSummarizationRequest nonNullRequest =
-                Objects.requireNonNull(request, "request must not be null");
-
-        OpenAiResponsesRequest openAiRequest = Objects.requireNonNull(
-                requestMapper.toOpenAiRequest(nonNullRequest),
-                "openAiRequest must not be null"
-        );
-        String modelName = nonNullRequest.processingPlan().profile().model();
+        OpenAiResponsesRequest openAiRequest = requestMapper.toOpenAiRequest(request);
+        String modelName = request.processingPlan().profile().model();
 
         try {
             OpenAiResponsesResponse response = restClient.post()
@@ -119,18 +103,23 @@ public class OpenAiClient implements AiClient {
     }
 
     private AiSummarizationResponse mapResponse(OpenAiResponsesResponse response, String modelName) {
-        OpenAiResponsesResponse nonNullResponse =
-                Objects.requireNonNull(response, "OpenAI response must not be null");
-
-        if (nonNullResponse.error() != null) {
+        if (response == null) {
             throw AiProviderExceptionSupport.unexpectedResponse(
                     AiProvider.OPENAI,
                     modelName,
-                    safeErrorMessage(nonNullResponse.error())
+                    "OpenAI returned empty response"
             );
         }
 
-        String outputText = nonNullResponse.outputText();
+        if (response.error() != null) {
+            throw AiProviderExceptionSupport.unexpectedResponse(
+                    AiProvider.OPENAI,
+                    modelName,
+                    safeErrorMessage(response.error())
+            );
+        }
+
+        String outputText = response.outputText();
         if (outputText == null || outputText.isBlank()) {
             throw AiProviderExceptionSupport.unexpectedResponse(
                     AiProvider.OPENAI,
@@ -139,7 +128,7 @@ public class OpenAiClient implements AiClient {
             );
         }
 
-        OpenAiUsage usage = nonNullResponse.usage();
+        OpenAiUsage usage = response.usage();
         AiTokenUsage tokenUsage;
         if (usage == null) {
             tokenUsage = AiTokenUsage.missing();

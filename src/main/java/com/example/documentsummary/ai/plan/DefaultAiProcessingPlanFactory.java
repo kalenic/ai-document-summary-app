@@ -13,7 +13,6 @@ import com.example.documentsummary.job.model.AiSelectionType;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
-import java.util.Objects;
 
 @Service
 public class DefaultAiProcessingPlanFactory implements AiProcessingPlanFactory {
@@ -29,20 +28,16 @@ public class DefaultAiProcessingPlanFactory implements AiProcessingPlanFactory {
             AiProfileRepository aiProfileRepository,
             AiProviderAvailabilityService providerAvailabilityService
     ) {
-        this.aiProperties = Objects.requireNonNull(aiProperties, "aiProperties must not be null");
-        this.processingLimitProperties = Objects.requireNonNull(processingLimitProperties, "processingLimitProperties must not be null");
-        this.aiProfileRepository = Objects.requireNonNull(aiProfileRepository, "aiProfileRepository must not be null");
-        this.providerAvailabilityService = Objects.requireNonNull(
-                providerAvailabilityService,
-                "providerAvailabilityService must not be null"
-        );
+        this.aiProperties = aiProperties;
+        this.processingLimitProperties = processingLimitProperties;
+        this.aiProfileRepository = aiProfileRepository;
+        this.providerAvailabilityService = providerAvailabilityService;
     }
 
     @Override
     public AiProcessingPlan createPlan(AiPlanningInput input) {
-        AiPlanningInput nonNullInput = Objects.requireNonNull(input, "input must not be null");
-        int estimatedTokens = nonNullInput.tokenEstimate().estimatedInputTokens();
-        List<AiSummaryMode> candidateModes = resolveCandidateModes(nonNullInput.selectionType(), nonNullInput.requestedMode(), estimatedTokens);
+        int estimatedTokens = input.tokenEstimate().estimatedInputTokens();
+        List<AiSummaryMode> candidateModes = resolveCandidateModes(input.selectionType(), input.requestedMode(), estimatedTokens);
 
         boolean hasEnabledProfilesInCandidates = false;
         for (AiSummaryMode candidateMode : candidateModes) {
@@ -64,7 +59,7 @@ public class DefaultAiProcessingPlanFactory implements AiProcessingPlanFactory {
                         processingLimitProperties.maxChunks(),
                         processingLimitProperties.maxAiCallsPerJob()
                 );
-                return new AiProcessingPlan(profile.mode(), nonNullInput.selectionType(), profile, chunkingPlan);
+                return new AiProcessingPlan(profile.mode(), input.selectionType(), profile, chunkingPlan);
             }
         }
 
@@ -82,13 +77,13 @@ public class DefaultAiProcessingPlanFactory implements AiProcessingPlanFactory {
             int estimatedTokens
     ) {
         if (selectionType == AiSelectionType.MANUAL) {
-            return List.of(Objects.requireNonNull(requestedMode, "requestedMode must not be null for MANUAL selection"));
+            if (requestedMode == null) {
+                throw new IllegalArgumentException("requestedMode must not be null for MANUAL selection");
+            }
+            return List.of(requestedMode);
         }
 
-        AiProperties.ModeSelection modeSelection = Objects.requireNonNull(
-                aiProperties.modeSelection(),
-                "app.ai.mode-selection must not be null"
-        );
+        AiProperties.ModeSelection modeSelection = aiProperties.modeSelection();
 
         if (estimatedTokens <= modeSelection.standardAutoMaxTokens()) {
             return List.of(AiSummaryMode.STANDARD, AiSummaryMode.DEEP_ANALYSIS, AiSummaryMode.ENTERPRISE_LONG);

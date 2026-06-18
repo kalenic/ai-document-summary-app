@@ -15,7 +15,6 @@ import org.springframework.transaction.support.TransactionTemplate;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
-import java.util.Objects;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -75,7 +74,7 @@ class OutboxEventServiceIntegrationTest extends PostgresIntegrationTest {
         var claimedEvent = claimed.getFirst();
         assertThat(claimedEvent.aggregateId()).isEqualTo(jobId);
 
-        UUID eventId = Objects.requireNonNull(claimedEvent.id(), "eventId must not be null");
+        UUID eventId = claimedEvent.id();
         var stored = outboxEventRepository.findById(eventId).orElseThrow();
         assertThat(stored.getStatus()).isEqualTo(OutboxEventStatus.PUBLISHING);
         assertThat(stored.getPublisherOwner()).isEqualTo("publisher-1");
@@ -132,7 +131,7 @@ class OutboxEventServiceIntegrationTest extends PostgresIntegrationTest {
                 TestClockConfig.FIXED_INSTANT
         );
         var claimed = outboxEventService.claimDuePendingEvents("publisher-1", 1);
-        UUID eventId = Objects.requireNonNull(claimed.getFirst().id(), "eventId must not be null");
+        UUID eventId = claimed.getFirst().id();
 
         outboxEventService.markPublished(eventId, "publisher-1");
 
@@ -152,7 +151,7 @@ class OutboxEventServiceIntegrationTest extends PostgresIntegrationTest {
                 TestClockConfig.FIXED_INSTANT
         );
         var claimed = outboxEventService.claimDuePendingEvents("publisher-1", 1);
-        UUID eventId = Objects.requireNonNull(claimed.getFirst().id(), "eventId must not be null");
+        UUID eventId = claimed.getFirst().id();
 
         outboxEventService.markPendingForRetry(
                 eventId,
@@ -177,7 +176,7 @@ class OutboxEventServiceIntegrationTest extends PostgresIntegrationTest {
                 TestClockConfig.FIXED_INSTANT
         );
         var claimed = outboxEventService.claimDuePendingEvents("publisher-1", 1);
-        UUID eventId = Objects.requireNonNull(claimed.getFirst().id(), "eventId must not be null");
+        UUID eventId = claimed.getFirst().id();
 
         outboxEventService.markPublishFailed(eventId, "publisher-1", "exhausted");
 
@@ -198,7 +197,7 @@ class OutboxEventServiceIntegrationTest extends PostgresIntegrationTest {
         );
 
         var claimed = outboxEventService.claimDuePendingEvents("publisher-1", 1);
-        UUID publishedEventId = Objects.requireNonNull(claimed.getFirst().id(), "publishedEventId must not be null");
+        UUID publishedEventId = claimed.getFirst().id();
         outboxEventService.markPublished(publishedEventId, "publisher-1");
 
         int deleted = transactionTemplate.execute(status -> outboxEventRepository.deleteOldPublishedEvents(
@@ -222,7 +221,7 @@ class OutboxEventServiceIntegrationTest extends PostgresIntegrationTest {
         );
 
         var claimed = outboxEventService.claimDuePendingEvents("publisher-1", 1);
-        UUID failedEventId = Objects.requireNonNull(claimed.getFirst().id(), "failedEventId must not be null");
+        UUID failedEventId = claimed.getFirst().id();
         outboxEventService.markPublishFailed(failedEventId, "publisher-1", "exhausted");
 
         int deleted = transactionTemplate.execute(status -> outboxEventRepository.deleteOldFailedEvents(
@@ -295,7 +294,7 @@ class OutboxEventServiceIntegrationTest extends PostgresIntegrationTest {
                 TestClockConfig.FIXED_INSTANT
         );
         var claimed = outboxEventService.claimDuePendingEvents("publisher-1", 1);
-        UUID eventId = Objects.requireNonNull(claimed.getFirst().id(), "eventId must not be null");
+        UUID eventId = claimed.getFirst().id();
 
         int recovered = outboxEventService.recoverStalePublishingEvents();
 
@@ -426,7 +425,7 @@ class OutboxEventServiceIntegrationTest extends PostgresIntegrationTest {
                 TestClockConfig.FIXED_INSTANT
         );
         var claimed = outboxEventService.claimDuePendingEvents(publisher, 1);
-        UUID eventId = Objects.requireNonNull(claimed.getFirst().id(), "eventId must not be null");
+        UUID eventId = claimed.getFirst().id();
         OutboxEvent event = outboxEventRepository.findById(eventId).orElseThrow();
         event.setPublishLockExpiresAt(TestClockConfig.FIXED_INSTANT.minusSeconds(1));
         outboxEventRepository.save(event);
@@ -443,7 +442,7 @@ class OutboxEventServiceIntegrationTest extends PostgresIntegrationTest {
                 TestClockConfig.FIXED_INSTANT
         );
         var claimed = outboxEventService.claimDuePendingEvents(publisher, 1);
-        return Objects.requireNonNull(claimed.getFirst().id(), "eventId must not be null");
+        return claimed.getFirst().id();
     }
 
     private UUID publishEvent(String publisher) {
@@ -456,7 +455,7 @@ class OutboxEventServiceIntegrationTest extends PostgresIntegrationTest {
                 TestClockConfig.FIXED_INSTANT
         );
         var claimed = outboxEventService.claimDuePendingEvents(publisher, 1);
-        UUID eventId = Objects.requireNonNull(claimed.getFirst().id(), "eventId must not be null");
+        UUID eventId = claimed.getFirst().id();
         outboxEventService.markPublished(eventId, publisher);
         return eventId;
     }
@@ -471,7 +470,7 @@ class OutboxEventServiceIntegrationTest extends PostgresIntegrationTest {
                 TestClockConfig.FIXED_INSTANT
         );
         var claimed = outboxEventService.claimDuePendingEvents(publisher, 1);
-        UUID eventId = Objects.requireNonNull(claimed.getFirst().id(), "eventId must not be null");
+        UUID eventId = claimed.getFirst().id();
         outboxEventService.markPublishFailed(eventId, publisher, "exhausted");
         return eventId;
     }

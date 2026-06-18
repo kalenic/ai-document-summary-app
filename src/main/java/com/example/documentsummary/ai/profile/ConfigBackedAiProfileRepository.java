@@ -6,7 +6,6 @@ import org.springframework.stereotype.Component;
 
 import java.util.Comparator;
 import java.util.List;
-import java.util.Objects;
 
 @Component
 public class ConfigBackedAiProfileRepository implements AiProfileRepository {
@@ -18,8 +17,6 @@ public class ConfigBackedAiProfileRepository implements AiProfileRepository {
     private final List<AiProfile> profiles;
 
     public ConfigBackedAiProfileRepository(AiProperties properties) {
-        Objects.requireNonNull(properties, "properties must not be null");
-
         List<AiProperties.Profile> configuredProfiles =
                 properties.profiles() == null ? List.of() : properties.profiles();
 
@@ -49,11 +46,13 @@ public class ConfigBackedAiProfileRepository implements AiProfileRepository {
 
     @Override
     public List<AiProfile> findEnabledProfilesByMode(AiSummaryMode mode) {
-        AiSummaryMode nonNullMode = Objects.requireNonNull(mode, "mode must not be null");
+        if (mode == null) {
+            throw new NullPointerException("mode must not be null");
+        }
 
         return profiles.stream()
                 .filter(AiProfile::enabled)
-                .filter(profile -> profile.mode() == nonNullMode)
+                .filter(profile -> profile.mode() == mode)
                 .sorted(AI_PROFILE_ORDER)
                 .toList();
     }

@@ -7,8 +7,6 @@ import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
-import java.util.Objects;
-
 @Component
 public class OutboxMaintenanceScheduler {
 
@@ -21,8 +19,8 @@ public class OutboxMaintenanceScheduler {
             OutboxEventService outboxEventService,
             OutboxProperties outboxProperties
     ) {
-        this.outboxEventService = Objects.requireNonNull(outboxEventService, "outboxEventService must not be null");
-        this.outboxProperties = Objects.requireNonNull(outboxProperties, "outboxProperties must not be null");
+        this.outboxEventService = outboxEventService;
+        this.outboxProperties = outboxProperties;
     }
 
     @Scheduled(fixedDelayString = "${app.outbox.stale-publishing-recovery.interval}")

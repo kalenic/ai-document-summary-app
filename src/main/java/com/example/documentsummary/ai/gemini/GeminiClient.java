@@ -55,23 +55,13 @@ public class GeminiClient implements AiClient {
             GeminiRequestMapper requestMapper,
             ObjectMapper objectMapper
     ) {
-        Objects.requireNonNull(restClientBuilder, "restClientBuilder must not be null");
-        RestClientFactory nonNullRestClientFactory =
-                Objects.requireNonNull(restClientFactory, "restClientFactory must not be null");
-        AiProperties nonNullAiProperties =
-                Objects.requireNonNull(aiProperties, "aiProperties must not be null");
-
-        this.properties = Objects.requireNonNull(
-                nonNullAiProperties.providers().gemini(),
-                "gemini provider properties must not be null"
-        );
-
-        this.requestMapper = Objects.requireNonNull(requestMapper, "requestMapper must not be null");
-        this.objectMapper = Objects.requireNonNull(objectMapper, "objectMapper must not be null");
+        this.properties = aiProperties.providers().gemini();
+        this.requestMapper = requestMapper;
+        this.objectMapper = objectMapper;
 
         validateProperties(this.properties);
 
-        this.restClient = nonNullRestClientFactory.create(
+        this.restClient = restClientFactory.create(
                 restClientBuilder,
                 this.properties.baseUrl(),
                 this.properties.timeout(),
@@ -89,15 +79,8 @@ public class GeminiClient implements AiClient {
 
     @Override
     public AiSummarizationResponse summarize(AiSummarizationRequest request) {
-        AiSummarizationRequest nonNullRequest =
-                Objects.requireNonNull(request, "request must not be null");
-
-        GeminiGenerateContentRequest geminiRequest = Objects.requireNonNull(
-                requestMapper.toGeminiRequest(nonNullRequest),
-                "geminiRequest must not be null"
-        );
-
-        String modelName = normalizedModelName(nonNullRequest.processingPlan().profile().model());
+        GeminiGenerateContentRequest geminiRequest = requestMapper.toGeminiRequest(request);
+        String modelName = normalizedModelName(request.processingPlan().profile().model());
 
         try {
             GeminiGenerateContentResponse response = restClient.post()
@@ -124,20 +107,25 @@ public class GeminiClient implements AiClient {
     }
 
     private AiSummarizationResponse mapResponse(GeminiGenerateContentResponse response, String modelName) {
-        GeminiGenerateContentResponse nonNullResponse =
-                Objects.requireNonNull(response, "Gemini response must not be null");
-
-        if (nonNullResponse.promptFeedback() != null
-                && nonNullResponse.promptFeedback().blockReason() != null
-                && !nonNullResponse.promptFeedback().blockReason().isBlank()) {
+        if (response == null) {
             throw AiProviderExceptionSupport.unexpectedResponse(
                     AiProvider.GOOGLE_GEMINI,
                     modelName,
-                    "Gemini blocked prompt: " + nonNullResponse.promptFeedback().blockReason()
+                    "Gemini returned empty response"
             );
         }
 
-        String outputText = extractText(nonNullResponse);
+        if (response.promptFeedback() != null
+                && response.promptFeedback().blockReason() != null
+                && !response.promptFeedback().blockReason().isBlank()) {
+            throw AiProviderExceptionSupport.unexpectedResponse(
+                    AiProvider.GOOGLE_GEMINI,
+                    modelName,
+                    "Gemini blocked prompt: " + response.promptFeedback().blockReason()
+            );
+        }
+
+        String outputText = extractText(response);
         if (outputText == null || outputText.isBlank()) {
             throw AiProviderExceptionSupport.unexpectedResponse(
                     AiProvider.GOOGLE_GEMINI,
@@ -146,7 +134,7 @@ public class GeminiClient implements AiClient {
             );
         }
 
-        GeminiUsageMetadata usage = nonNullResponse.usageMetadata();
+        GeminiUsageMetadata usage = response.usageMetadata();
         AiTokenUsage tokenUsage;
         if (usage == null) {
             tokenUsage = AiTokenUsage.missing();
@@ -244,17 +232,17 @@ public class GeminiClient implements AiClient {
     }
 
     private String normalizedModelName(String model) {
-        String nonBlankModel = Objects.requireNonNull(model, "model must not be null").trim();
-
-        if (nonBlankModel.isBlank()) {
+        if (model == null || model.isBlank()) {
             throw new IllegalArgumentException("model must not be blank");
         }
 
-        if (nonBlankModel.startsWith("models/")) {
-            return nonBlankModel.substring("models/".length());
+        String trimmedModel = model.trim();
+
+        if (trimmedModel.startsWith("models/")) {
+            return trimmedModel.substring("models/".length());
         }
 
-        return nonBlankModel;
+        return trimmedModel;
     }
 
     private String truncate(String value, int maxLength) {

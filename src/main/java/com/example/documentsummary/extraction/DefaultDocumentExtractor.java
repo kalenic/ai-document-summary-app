@@ -11,7 +11,6 @@ import com.example.documentsummary.storage.ProcessingInputFile;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
-import java.util.Objects;
 
 @Service
 public class DefaultDocumentExtractor implements DocumentExtractor {
@@ -29,9 +28,6 @@ public class DefaultDocumentExtractor implements DocumentExtractor {
 
     @Override
     public ExtractedDocument extract(ProcessingInputFile inputFile, DocumentExtractionInput input) {
-        Objects.requireNonNull(inputFile, "inputFile must not be null");
-        Objects.requireNonNull(input, "input must not be null");
-
         DetectedDocumentType detected = documentTypeDetector.detect(
                 inputFile.path(),
                 input.originalFilename(),
