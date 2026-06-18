@@ -18,7 +18,7 @@ public class DefaultExtractedTextNormalizer implements ExtractedTextNormalizer {
             return new NormalizedText("");
         }
 
-        String normalized = rawText
+        String normalized = removeLeadingBom(rawText)
                 .replace('\u00A0', ' ')
                 .replace("\r\n", "\n")
                 .replace('\r', '\n');
@@ -29,5 +29,23 @@ public class DefaultExtractedTextNormalizer implements ExtractedTextNormalizer {
         normalized = normalized.trim();
 
         return new NormalizedText(normalized);
+    }
+
+    private String removeLeadingBom(String text) {
+        String result = text;
+
+        while (result.startsWith("\uFEFF")) {
+            result = result.substring(1);
+        }
+
+        while (result.startsWith("ï»¿")) {
+            result = result.substring("ï»¿".length());
+        }
+
+        while (result.startsWith("∩╗┐")) {
+            result = result.substring("∩╗┐".length());
+        }
+
+        return result;
     }
 }

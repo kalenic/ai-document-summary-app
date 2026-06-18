@@ -57,4 +57,31 @@ class DefaultExtractedTextNormalizerTest {
     void trimsLeadingAndTrailingWhitespace() {
         assertThat(normalizer.normalize("  hello  ").value()).isEqualTo("hello");
     }
+
+    @Test
+    void removesLeadingUnicodeBom() {
+        assertThat(normalizer.normalize("\uFEFFHello world").value()).isEqualTo("Hello world");
+    }
+
+    @Test
+    void removesLeadingUtf8BomMojibake() {
+        assertThat(normalizer.normalize("ï»¿Hello world").value()).isEqualTo("Hello world");
+    }
+
+    @Test
+    void removesLeadingConsoleRenderedBomArtifact() {
+        assertThat(normalizer.normalize("∩╗┐Hello world").value()).isEqualTo("Hello world");
+    }
+
+    @Test
+    void doesNotRemoveBomLikeTextFromMiddle() {
+        assertThat(normalizer.normalize("Hello \uFEFF world").value()).contains("\uFEFF");
+        assertThat(normalizer.normalize("Hello ï»¿ world").value()).contains("ï»¿");
+        assertThat(normalizer.normalize("Hello ∩╗┐ world").value()).contains("∩╗┐");
+    }
+
+    @Test
+    void handlesMultipleLeadingBomMarkers() {
+        assertThat(normalizer.normalize("\uFEFFï»¿∩╗┐Hello world").value()).isEqualTo("Hello world");
+    }
 }
