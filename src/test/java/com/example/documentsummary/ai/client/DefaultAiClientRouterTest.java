@@ -1,6 +1,7 @@
 package com.example.documentsummary.ai.client;
 
 import com.example.documentsummary.ai.exception.AiClientUnavailableException;
+import com.example.documentsummary.ai.exception.AiProviderFailureReason;
 import com.example.documentsummary.ai.model.AiProvider;
 import com.example.documentsummary.ai.client.model.AiSummarizationRequest;
 import com.example.documentsummary.ai.client.model.AiSummarizationResponse;
@@ -27,8 +28,11 @@ class DefaultAiClientRouterTest {
         DefaultAiClientRouter router = new DefaultAiClientRouter(List.of(new StubClient(AiProvider.OPENAI, false)));
 
         assertThatThrownBy(() -> router.clientFor(AiProvider.ANTHROPIC))
-                .isInstanceOf(AiClientUnavailableException.class)
-                .hasMessage("No AI client available for provider ANTHROPIC");
+                .isInstanceOfSatisfying(AiClientUnavailableException.class, ex -> {
+                    assertThat(ex).hasMessage("No AI client available for provider ANTHROPIC");
+                    assertThat(ex.reason()).isEqualTo(AiProviderFailureReason.CLIENT_NOT_CONFIGURED);
+                    assertThat(ex.provider()).isEqualTo(AiProvider.ANTHROPIC);
+                });
     }
 
     @Test
@@ -36,8 +40,8 @@ class DefaultAiClientRouterTest {
         DefaultAiClientRouter router = new DefaultAiClientRouter(List.of());
 
         assertThatThrownBy(() -> router.clientFor(AiProvider.OPENAI))
-                .isInstanceOf(AiClientUnavailableException.class)
-                .hasMessage("No AI client available for provider OPENAI");
+                .isInstanceOfSatisfying(AiClientUnavailableException.class, ex ->
+                        assertThat(ex.reason()).isEqualTo(AiProviderFailureReason.CLIENT_NOT_CONFIGURED));
     }
 
     @Test

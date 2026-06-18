@@ -1,6 +1,6 @@
 package com.example.documentsummary.ai.client;
 
-import com.example.documentsummary.ai.exception.AiClientUnavailableException;
+import com.example.documentsummary.ai.exception.AiProviderExceptionSupport;
 import com.example.documentsummary.ai.model.AiProvider;
 import org.springframework.stereotype.Component;
 
@@ -23,8 +23,6 @@ public class DefaultAiClientRouter implements AiClientRouter {
         return clients.stream()
                 .filter(client -> client.supports(nonNullProvider))
                 .findFirst()
-                .orElseThrow(() -> new AiClientUnavailableException(
-                        "No AI client available for provider " + nonNullProvider
-                ));
+                .orElseThrow(() -> AiProviderExceptionSupport.clientNotConfigured(nonNullProvider));
     }
 }

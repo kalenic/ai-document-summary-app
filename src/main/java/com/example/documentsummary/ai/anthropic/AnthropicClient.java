@@ -11,13 +11,15 @@ import com.example.documentsummary.ai.client.model.AiSummarizationRequest;
 import com.example.documentsummary.ai.client.model.AiSummarizationResponse;
 import com.example.documentsummary.ai.client.model.AiTokenUsage;
 import com.example.documentsummary.ai.exception.AiClientException;
-import com.example.documentsummary.ai.exception.AiClientRateLimitException;
-import com.example.documentsummary.ai.exception.AiClientUnavailableException;
 import com.example.documentsummary.ai.exception.AiGenerationException;
+import com.example.documentsummary.ai.exception.AiProviderExceptionSupport;
+import com.example.documentsummary.ai.exception.AiProviderFailureReason;
 import com.example.documentsummary.ai.http.RestClientFactory;
 import com.example.documentsummary.ai.model.AiProvider;
 import com.example.documentsummary.config.AiProperties;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -37,6 +39,7 @@ import java.util.stream.Collectors;
 )
 public class AnthropicClient implements AiClient {
 
+    private static final Logger log = LoggerFactory.getLogger(AnthropicClient.class);
     private static final String MESSAGES_PATH = "/v1/messages";
 
     private final RestClient restClient;
@@ -92,6 +95,7 @@ public class AnthropicClient implements AiClient {
                 requestMapper.toAnthropicRequest(nonNullRequest),
                 "anthropicRequest must not be null"
         );
+        String modelName = nonNullRequest.processingPlan().profile().model();
 
         try {
             AnthropicMessagesResponse response = restClient.post()
@@ -100,27 +104,42 @@ public class AnthropicClient implements AiClient {
                     .retrieve()
                     .body(AnthropicMessagesResponse.class);
 
-            return mapResponse(response);
+            return mapResponse(response, modelName);
         } catch (RestClientResponseException ex) {
-            throw mapHttpException(ex);
+            throw mapHttpException(ex, modelName);
         } catch (AiClientException ex) {
             throw ex;
         } catch (Exception ex) {
-            throw new AiGenerationException("Anthropic summarization failed", ex);
+            throw new AiGenerationException(
+                    "Anthropic summarization failed",
+                    ex,
+                    AiProvider.ANTHROPIC,
+                    modelName,
+                    null,
+                    AiProviderFailureReason.UNKNOWN
+            );
         }
     }
 
-    private AiSummarizationResponse mapResponse(AnthropicMessagesResponse response) {
+    private AiSummarizationResponse mapResponse(AnthropicMessagesResponse response, String modelName) {
         AnthropicMessagesResponse nonNullResponse =
                 Objects.requireNonNull(response, "Anthropic response must not be null");
 
         if (nonNullResponse.error() != null) {
-            throw new AiGenerationException(safeErrorMessage(nonNullResponse.error()));
+            throw AiProviderExceptionSupport.unexpectedResponse(
+                    AiProvider.ANTHROPIC,
+                    modelName,
+                    safeErrorMessage(nonNullResponse.error())
+            );
         }
 
         String outputText = extractText(nonNullResponse);
         if (outputText == null || outputText.isBlank()) {
-            throw new AiGenerationException("Anthropic returned blank summary");
+            throw AiProviderExceptionSupport.unexpectedResponse(
+                    AiProvider.ANTHROPIC,
+                    modelName,
+                    "Anthropic returned blank summary"
+            );
         }
 
         AnthropicUsage usage = nonNullResponse.usage();
@@ -149,28 +168,48 @@ public class AnthropicClient implements AiClient {
                 .trim();
     }
 
-    private AiClientException mapHttpException(RestClientResponseException ex) {
+    private AiClientException mapHttpException(RestClientResponseException ex, String modelName) {
         int statusCode = ex.getStatusCode().value();
         String body = ex.getResponseBodyAsString();
         String safeMessage = extractSafeErrorMessage(body);
 
         if (statusCode == 429) {
-            return new AiClientRateLimitException(safeMessage);
+            return AiProviderExceptionSupport.providerRateLimited(
+                    log,
+                    AiProvider.ANTHROPIC,
+                    modelName,
+                    statusCode,
+                    safeMessage
+            );
         }
 
-        if (statusCode == 529 || statusCode == 504) {
-            return new AiClientUnavailableException(safeMessage);
-        }
-
-        if (statusCode >= 500) {
-            return new AiClientUnavailableException(safeMessage);
+        if (statusCode == 401 || statusCode == 403 || statusCode == 529 || statusCode == 504 || statusCode >= 500) {
+            return AiProviderExceptionSupport.providerUnavailable(
+                    log,
+                    AiProvider.ANTHROPIC,
+                    modelName,
+                    statusCode,
+                    safeMessage
+            );
         }
 
         if (statusCode >= 400) {
-            return new AiGenerationException(safeMessage);
+            return AiProviderExceptionSupport.providerBadRequest(
+                    log,
+                    AiProvider.ANTHROPIC,
+                    modelName,
+                    statusCode,
+                    safeMessage
+            );
         }
 
-        return new AiGenerationException("Anthropic request failed");
+        return AiProviderExceptionSupport.providerBadRequest(
+                log,
+                AiProvider.ANTHROPIC,
+                modelName,
+                statusCode,
+                "Anthropic request failed"
+        );
     }
 
     private String extractSafeErrorMessage(String body) {

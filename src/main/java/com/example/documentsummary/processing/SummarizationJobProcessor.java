@@ -5,6 +5,7 @@ import com.example.documentsummary.ai.exception.AiClientRateLimitException;
 import com.example.documentsummary.ai.exception.AiClientUnavailableException;
 import com.example.documentsummary.ai.exception.AiGenerationException;
 import com.example.documentsummary.ai.exception.AiProfileUnavailableException;
+import com.example.documentsummary.ai.exception.AiProviderFailureReason;
 import com.example.documentsummary.ai.exception.DocumentTooLargeForAiProfileException;
 import com.example.documentsummary.ai.summary.SummaryGenerationService;
 import com.example.documentsummary.ai.summary.model.GeneratedSummary;
@@ -68,9 +69,13 @@ public class SummarizationJobProcessor {
             "No AI processing profile is available for the selected mode.";
     private static final String AI_CLIENT_UNAVAILABLE_MESSAGE =
             "No AI client is available for the selected provider.";
+    private static final String AI_PROVIDER_UNAVAILABLE_MESSAGE =
+            "The AI provider is temporarily unavailable.";
     private static final String AI_CLIENT_RATE_LIMITED_MESSAGE =
             "The AI provider is temporarily rate limited.";
     private static final String AI_SUMMARIZATION_FAILED_MESSAGE = "AI summarization failed.";
+    private static final String AI_INVALID_PROVIDER_RESPONSE_MESSAGE =
+            "The AI provider returned an invalid response.";
     private static final String PROCESSING_TIMEOUT_MESSAGE =
             "The job did not finish within the allowed processing time.";
 
@@ -403,10 +408,12 @@ public class SummarizationJobProcessor {
                     null
             );
         } catch (AiClientUnavailableException e) {
+            SummaryJobErrorCode errorCode = SummaryJobErrorCode.AI_PROVIDER_UNAVAILABLE;
+            logAiProviderFailure(jobId, aiProcessingPlan, e, errorCode);
             markTerminalFailure(
                     jobId,
-                    SummaryJobErrorCode.AI_PROVIDER_UNAVAILABLE,
-                    AI_CLIENT_UNAVAILABLE_MESSAGE,
+                    errorCode,
+                    publicMessageForUnavailable(e),
                     metrics,
                     processingTokenEstimate,
                     chunkCountOrNull(chunkingResult),
@@ -414,9 +421,11 @@ public class SummarizationJobProcessor {
                     aiProcessingPlan
             );
         } catch (AiClientRateLimitException e) {
+            SummaryJobErrorCode errorCode = SummaryJobErrorCode.AI_PROVIDER_RATE_LIMITED;
+            logAiProviderFailure(jobId, aiProcessingPlan, e, errorCode);
             markTerminalFailure(
                     jobId,
-                    SummaryJobErrorCode.AI_PROVIDER_RATE_LIMITED,
+                    errorCode,
                     AI_CLIENT_RATE_LIMITED_MESSAGE,
                     metrics,
                     processingTokenEstimate,
@@ -425,10 +434,12 @@ public class SummarizationJobProcessor {
                     aiProcessingPlan
             );
         } catch (AiGenerationException e) {
+            SummaryJobErrorCode errorCode = SummaryJobErrorCode.AI_PROCESSING_FAILED;
+            logAiProviderFailure(jobId, aiProcessingPlan, e, errorCode);
             markTerminalFailure(
                     jobId,
-                    SummaryJobErrorCode.AI_PROCESSING_FAILED,
-                    AI_SUMMARIZATION_FAILED_MESSAGE,
+                    errorCode,
+                    publicMessageForGeneration(e),
                     metrics,
                     processingTokenEstimate,
                     chunkCountOrNull(chunkingResult),
@@ -436,9 +447,11 @@ public class SummarizationJobProcessor {
                     aiProcessingPlan
             );
         } catch (AiClientException e) {
+            SummaryJobErrorCode errorCode = SummaryJobErrorCode.AI_PROCESSING_FAILED;
+            logAiProviderFailure(jobId, aiProcessingPlan, e, errorCode);
             markTerminalFailure(
                     jobId,
-                    SummaryJobErrorCode.AI_PROCESSING_FAILED,
+                    errorCode,
                     AI_SUMMARIZATION_FAILED_MESSAGE,
                     metrics,
                     processingTokenEstimate,
@@ -462,6 +475,46 @@ public class SummarizationJobProcessor {
 
     private static Integer chunkCountOrNull(ChunkingResult chunkingResult) {
         return chunkingResult == null ? null : chunkingResult.chunks().size();
+    }
+
+    private String publicMessageForUnavailable(AiClientUnavailableException exception) {
+        if (exception.reason() == AiProviderFailureReason.CLIENT_NOT_CONFIGURED) {
+            return AI_CLIENT_UNAVAILABLE_MESSAGE;
+        }
+        return AI_PROVIDER_UNAVAILABLE_MESSAGE;
+    }
+
+    private String publicMessageForGeneration(AiGenerationException exception) {
+        if (exception.reason() == AiProviderFailureReason.PROVIDER_UNEXPECTED_RESPONSE) {
+            return AI_INVALID_PROVIDER_RESPONSE_MESSAGE;
+        }
+        return AI_SUMMARIZATION_FAILED_MESSAGE;
+    }
+
+    private void logAiProviderFailure(
+            UUID jobId,
+            AiProcessingPlan aiProcessingPlan,
+            AiClientException exception,
+            SummaryJobErrorCode errorCode
+    ) {
+        AiProvider provider = exception.provider();
+        String model = exception.model();
+
+        if (provider == null && aiProcessingPlan != null) {
+            provider = aiProcessingPlan.profile().provider();
+        }
+        if (model == null && aiProcessingPlan != null) {
+            model = aiProcessingPlan.profile().model();
+        }
+
+        log.warn(
+                "Summary job failed due to AI provider error: jobId={}, provider={}, model={}, reason={}, errorCode={}",
+                jobId,
+                provider,
+                model,
+                exception.reason(),
+                errorCode
+        );
     }
 
     private void markTerminalFailure(

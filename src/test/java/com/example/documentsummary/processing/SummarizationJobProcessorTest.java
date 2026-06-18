@@ -5,6 +5,7 @@ import com.example.documentsummary.ai.exception.AiClientRateLimitException;
 import com.example.documentsummary.ai.exception.AiClientUnavailableException;
 import com.example.documentsummary.ai.exception.AiGenerationException;
 import com.example.documentsummary.ai.exception.AiProfileUnavailableException;
+import com.example.documentsummary.ai.exception.AiProviderFailureReason;
 import com.example.documentsummary.ai.exception.DocumentTooLargeForAiProfileException;
 import com.example.documentsummary.ai.client.model.AiTokenUsage;
 import com.example.documentsummary.ai.client.model.AiTokenUsageSource;
@@ -433,6 +434,67 @@ class SummarizationJobProcessorTest {
     }
 
     @Test
+    void aiProviderUnavailableMarksFailedWithSafeMessage() throws Exception {
+        stubProcessableInputs();
+        ContentMetrics metrics = new ContentMetrics(55, 400, 60, 100);
+        AiProcessingPlan plan = defaultPlan(12_000, 300);
+        when(contentMetricsCalculator.calculate(any())).thenReturn(metrics);
+        when(minimumContentPolicy.evaluate(metrics)).thenReturn(MinimumContentDecision.PROCESSABLE);
+        when(tokenEstimator.estimate(any())).thenReturn(new TokenEstimate(100));
+        when(processingLimitPolicy.evaluate(any(ProcessingLimitInput.class))).thenReturn(ProcessingLimitDecision.ALLOWED);
+        when(aiProcessingPlanFactory.createPlan(any(AiPlanningInput.class))).thenReturn(plan);
+        when(documentChunker.chunk(any(), any(ChunkingPlan.class)))
+                .thenReturn(new ChunkingResult(List.of(new DocumentChunk(0, "chunk", 10)), 1));
+        when(summaryGenerationService.generateSummary(any(), any(), any()))
+                .thenThrow(new AiClientUnavailableException(
+                        "Gemini request failed",
+                        AiProvider.GOOGLE_GEMINI,
+                        "gemini-3.1-flash-lite",
+                        503,
+                        AiProviderFailureReason.PROVIDER_UNAVAILABLE
+                ));
+
+        processor.process(jobId);
+
+        ArgumentCaptor<FailJobCommand> commandCaptor = ArgumentCaptor.forClass(FailJobCommand.class);
+        verify(summaryJobService).markFailed(eq(jobId), commandCaptor.capture());
+        FailJobCommand command = commandCaptor.getValue();
+        assertThat(command.errorCode()).isEqualTo(SummaryJobErrorCode.AI_PROVIDER_UNAVAILABLE);
+        assertThat(command.safeErrorMessage()).isEqualTo("The AI provider is temporarily unavailable.");
+        assertThat(command.selectedProvider()).isEqualTo(AiProvider.OPENAI);
+    }
+
+    @Test
+    void aiClientNotConfiguredMarksFailedWithNoClientMessage() throws Exception {
+        stubProcessableInputs();
+        ContentMetrics metrics = new ContentMetrics(55, 400, 60, 100);
+        when(contentMetricsCalculator.calculate(any())).thenReturn(metrics);
+        when(minimumContentPolicy.evaluate(metrics)).thenReturn(MinimumContentDecision.PROCESSABLE);
+        when(tokenEstimator.estimate(any())).thenReturn(new TokenEstimate(100));
+        when(processingLimitPolicy.evaluate(any(ProcessingLimitInput.class))).thenReturn(ProcessingLimitDecision.ALLOWED);
+        when(aiProcessingPlanFactory.createPlan(any(AiPlanningInput.class))).thenReturn(defaultPlan(12_000, 300));
+        when(documentChunker.chunk(any(), any(ChunkingPlan.class)))
+                .thenReturn(new ChunkingResult(List.of(new DocumentChunk(0, "chunk", 10)), 1));
+        when(summaryGenerationService.generateSummary(any(), any(), any()))
+                .thenThrow(new AiClientUnavailableException(
+                        "No AI client available for provider GOOGLE_GEMINI",
+                        AiProvider.GOOGLE_GEMINI,
+                        null,
+                        null,
+                        AiProviderFailureReason.CLIENT_NOT_CONFIGURED
+                ));
+
+        processor.process(jobId);
+
+        ArgumentCaptor<FailJobCommand> commandCaptor = ArgumentCaptor.forClass(FailJobCommand.class);
+        verify(summaryJobService).markFailed(eq(jobId), commandCaptor.capture());
+        FailJobCommand command = commandCaptor.getValue();
+        assertThat(command.errorCode()).isEqualTo(SummaryJobErrorCode.AI_PROVIDER_UNAVAILABLE);
+        assertThat(command.safeErrorMessage())
+                .isEqualTo("No AI client is available for the selected provider.");
+    }
+
+    @Test
     void aiClientUnavailableMarksFailed() throws Exception {
         stubProcessableInputs();
         ContentMetrics metrics = new ContentMetrics(55, 400, 60, 100);
@@ -445,7 +507,13 @@ class SummarizationJobProcessorTest {
         when(documentChunker.chunk(any(), any(ChunkingPlan.class)))
                 .thenReturn(new ChunkingResult(List.of(new DocumentChunk(0, "chunk", 10)), 1));
         when(summaryGenerationService.generateSummary(any(), any(), any()))
-                .thenThrow(new AiClientUnavailableException("unavailable"));
+                .thenThrow(new AiClientUnavailableException(
+                        "unavailable",
+                        AiProvider.OPENAI,
+                        "test-model",
+                        503,
+                        AiProviderFailureReason.PROVIDER_UNAVAILABLE
+                ));
 
         processor.process(jobId);
 
@@ -453,6 +521,7 @@ class SummarizationJobProcessorTest {
         verify(summaryJobService).markFailed(eq(jobId), commandCaptor.capture());
         FailJobCommand command = commandCaptor.getValue();
         assertThat(command.errorCode()).isEqualTo(SummaryJobErrorCode.AI_PROVIDER_UNAVAILABLE);
+        assertThat(command.safeErrorMessage()).isEqualTo("The AI provider is temporarily unavailable.");
         assertThat(command.contentMetrics()).isEqualTo(metrics);
         assertThat(command.tokenEstimate().estimatedInputTokens()).isEqualTo(100);
         assertThat(command.chunkCount()).isEqualTo(1);
@@ -496,13 +565,21 @@ class SummarizationJobProcessorTest {
         when(documentChunker.chunk(any(), any(ChunkingPlan.class)))
                 .thenReturn(new ChunkingResult(List.of(new DocumentChunk(0, "chunk", 10)), 1));
         when(summaryGenerationService.generateSummary(any(), any(), any()))
-                .thenThrow(new AiGenerationException("generation failed"));
+                .thenThrow(new AiGenerationException(
+                        "Gemini returned blank summary",
+                        AiProvider.GOOGLE_GEMINI,
+                        "gemini-3.1-flash-lite",
+                        null,
+                        AiProviderFailureReason.PROVIDER_UNEXPECTED_RESPONSE
+                ));
 
         processor.process(jobId);
 
         ArgumentCaptor<FailJobCommand> commandCaptor = ArgumentCaptor.forClass(FailJobCommand.class);
         verify(summaryJobService).markFailed(eq(jobId), commandCaptor.capture());
         assertThat(commandCaptor.getValue().errorCode()).isEqualTo(SummaryJobErrorCode.AI_PROCESSING_FAILED);
+        assertThat(commandCaptor.getValue().safeErrorMessage())
+                .isEqualTo("The AI provider returned an invalid response.");
         assertThat(commandCaptor.getValue().selectedMode()).isEqualTo(AiSummaryMode.DEEP_ANALYSIS);
     }
 

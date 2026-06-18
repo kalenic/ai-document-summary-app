@@ -1,0 +1,11 @@
+package com.example.documentsummary.ai.exception;
+
+public enum AiProviderFailureReason {
+    CLIENT_NOT_CONFIGURED,
+    AUTHENTICATION_OR_PERMISSION_FAILED,
+    PROVIDER_UNAVAILABLE,
+    PROVIDER_RATE_LIMITED,
+    PROVIDER_BAD_REQUEST,
+    PROVIDER_UNEXPECTED_RESPONSE,
+    UNKNOWN
+}

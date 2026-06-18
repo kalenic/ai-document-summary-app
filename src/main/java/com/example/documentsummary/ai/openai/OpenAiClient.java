@@ -5,9 +5,9 @@ import com.example.documentsummary.ai.client.model.AiSummarizationRequest;
 import com.example.documentsummary.ai.client.model.AiSummarizationResponse;
 import com.example.documentsummary.ai.client.model.AiTokenUsage;
 import com.example.documentsummary.ai.exception.AiClientException;
-import com.example.documentsummary.ai.exception.AiClientRateLimitException;
-import com.example.documentsummary.ai.exception.AiClientUnavailableException;
 import com.example.documentsummary.ai.exception.AiGenerationException;
+import com.example.documentsummary.ai.exception.AiProviderExceptionSupport;
+import com.example.documentsummary.ai.exception.AiProviderFailureReason;
 import com.example.documentsummary.ai.http.RestClientFactory;
 import com.example.documentsummary.ai.model.AiProvider;
 import com.example.documentsummary.ai.openai.model.OpenAiError;
@@ -17,6 +17,8 @@ import com.example.documentsummary.ai.openai.model.OpenAiResponsesResponse;
 import com.example.documentsummary.ai.openai.model.OpenAiUsage;
 import com.example.documentsummary.config.AiProperties;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -35,6 +37,7 @@ import java.util.Objects;
 )
 public class OpenAiClient implements AiClient {
 
+    private static final Logger log = LoggerFactory.getLogger(OpenAiClient.class);
     private static final String RESPONSES_PATH = "/v1/responses";
 
     private final RestClient restClient;
@@ -89,6 +92,7 @@ public class OpenAiClient implements AiClient {
                 requestMapper.toOpenAiRequest(nonNullRequest),
                 "openAiRequest must not be null"
         );
+        String modelName = nonNullRequest.processingPlan().profile().model();
 
         try {
             OpenAiResponsesResponse response = restClient.post()
@@ -97,27 +101,42 @@ public class OpenAiClient implements AiClient {
                     .retrieve()
                     .body(OpenAiResponsesResponse.class);
 
-            return mapResponse(response);
+            return mapResponse(response, modelName);
         } catch (RestClientResponseException ex) {
-            throw mapHttpException(ex);
+            throw mapHttpException(ex, modelName);
         } catch (AiClientException ex) {
             throw ex;
         } catch (Exception ex) {
-            throw new AiGenerationException("OpenAI summarization failed", ex);
+            throw new AiGenerationException(
+                    "OpenAI summarization failed",
+                    ex,
+                    AiProvider.OPENAI,
+                    modelName,
+                    null,
+                    AiProviderFailureReason.UNKNOWN
+            );
         }
     }
 
-    private AiSummarizationResponse mapResponse(OpenAiResponsesResponse response) {
+    private AiSummarizationResponse mapResponse(OpenAiResponsesResponse response, String modelName) {
         OpenAiResponsesResponse nonNullResponse =
                 Objects.requireNonNull(response, "OpenAI response must not be null");
 
         if (nonNullResponse.error() != null) {
-            throw new AiGenerationException(safeErrorMessage(nonNullResponse.error()));
+            throw AiProviderExceptionSupport.unexpectedResponse(
+                    AiProvider.OPENAI,
+                    modelName,
+                    safeErrorMessage(nonNullResponse.error())
+            );
         }
 
         String outputText = nonNullResponse.outputText();
         if (outputText == null || outputText.isBlank()) {
-            throw new AiGenerationException("OpenAI returned blank summary");
+            throw AiProviderExceptionSupport.unexpectedResponse(
+                    AiProvider.OPENAI,
+                    modelName,
+                    "OpenAI returned blank summary"
+            );
         }
 
         OpenAiUsage usage = nonNullResponse.usage();
@@ -135,24 +154,48 @@ public class OpenAiClient implements AiClient {
         return new AiSummarizationResponse(outputText, tokenUsage);
     }
 
-    private AiClientException mapHttpException(RestClientResponseException ex) {
+    private AiClientException mapHttpException(RestClientResponseException ex, String modelName) {
         int statusCode = ex.getStatusCode().value();
         String body = ex.getResponseBodyAsString();
         String safeMessage = extractSafeErrorMessage(body);
 
         if (statusCode == 429) {
-            return new AiClientRateLimitException(safeMessage);
+            return AiProviderExceptionSupport.providerRateLimited(
+                    log,
+                    AiProvider.OPENAI,
+                    modelName,
+                    statusCode,
+                    safeMessage
+            );
         }
 
-        if (statusCode >= 500) {
-            return new AiClientUnavailableException(safeMessage);
+        if (statusCode == 401 || statusCode == 403 || statusCode >= 500) {
+            return AiProviderExceptionSupport.providerUnavailable(
+                    log,
+                    AiProvider.OPENAI,
+                    modelName,
+                    statusCode,
+                    safeMessage
+            );
         }
 
         if (statusCode >= 400) {
-            return new AiGenerationException(safeMessage);
+            return AiProviderExceptionSupport.providerBadRequest(
+                    log,
+                    AiProvider.OPENAI,
+                    modelName,
+                    statusCode,
+                    safeMessage
+            );
         }
 
-        return new AiGenerationException("OpenAI request failed");
+        return AiProviderExceptionSupport.providerBadRequest(
+                log,
+                AiProvider.OPENAI,
+                modelName,
+                statusCode,
+                "OpenAI request failed"
+        );
     }
 
     private String extractSafeErrorMessage(String body) {

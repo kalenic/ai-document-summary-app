@@ -5,9 +5,9 @@ import com.example.documentsummary.ai.client.model.AiSummarizationRequest;
 import com.example.documentsummary.ai.client.model.AiSummarizationResponse;
 import com.example.documentsummary.ai.client.model.AiTokenUsage;
 import com.example.documentsummary.ai.exception.AiClientException;
-import com.example.documentsummary.ai.exception.AiClientRateLimitException;
-import com.example.documentsummary.ai.exception.AiClientUnavailableException;
 import com.example.documentsummary.ai.exception.AiGenerationException;
+import com.example.documentsummary.ai.exception.AiProviderExceptionSupport;
+import com.example.documentsummary.ai.exception.AiProviderFailureReason;
 import com.example.documentsummary.ai.gemini.model.GeminiCandidate;
 import com.example.documentsummary.ai.gemini.model.GeminiContent;
 import com.example.documentsummary.ai.gemini.model.GeminiErrorResponse;
@@ -19,6 +19,8 @@ import com.example.documentsummary.ai.http.RestClientFactory;
 import com.example.documentsummary.ai.model.AiProvider;
 import com.example.documentsummary.config.AiProperties;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -38,6 +40,8 @@ import java.util.stream.Collectors;
         havingValue = "true"
 )
 public class GeminiClient implements AiClient {
+
+    private static final Logger log = LoggerFactory.getLogger(GeminiClient.class);
 
     private final RestClient restClient;
     private final AiProperties.Gemini properties;
@@ -102,31 +106,44 @@ public class GeminiClient implements AiClient {
                     .retrieve()
                     .body(GeminiGenerateContentResponse.class);
 
-            return mapResponse(response);
+            return mapResponse(response, modelName);
         } catch (RestClientResponseException ex) {
-            throw mapHttpException(ex);
+            throw mapHttpException(ex, modelName);
         } catch (AiClientException ex) {
             throw ex;
         } catch (Exception ex) {
-            throw new AiGenerationException("Gemini summarization failed", ex);
+            throw new AiGenerationException(
+                    "Gemini summarization failed",
+                    ex,
+                    AiProvider.GOOGLE_GEMINI,
+                    modelName,
+                    null,
+                    AiProviderFailureReason.UNKNOWN
+            );
         }
     }
 
-    private AiSummarizationResponse mapResponse(GeminiGenerateContentResponse response) {
+    private AiSummarizationResponse mapResponse(GeminiGenerateContentResponse response, String modelName) {
         GeminiGenerateContentResponse nonNullResponse =
                 Objects.requireNonNull(response, "Gemini response must not be null");
 
         if (nonNullResponse.promptFeedback() != null
                 && nonNullResponse.promptFeedback().blockReason() != null
                 && !nonNullResponse.promptFeedback().blockReason().isBlank()) {
-            throw new AiGenerationException(
+            throw AiProviderExceptionSupport.unexpectedResponse(
+                    AiProvider.GOOGLE_GEMINI,
+                    modelName,
                     "Gemini blocked prompt: " + nonNullResponse.promptFeedback().blockReason()
             );
         }
 
         String outputText = extractText(nonNullResponse);
         if (outputText == null || outputText.isBlank()) {
-            throw new AiGenerationException("Gemini returned blank summary");
+            throw AiProviderExceptionSupport.unexpectedResponse(
+                    AiProvider.GOOGLE_GEMINI,
+                    modelName,
+                    "Gemini returned blank summary"
+            );
         }
 
         GeminiUsageMetadata usage = nonNullResponse.usageMetadata();
@@ -163,28 +180,48 @@ public class GeminiClient implements AiClient {
                 .trim();
     }
 
-    private AiClientException mapHttpException(RestClientResponseException ex) {
+    private AiClientException mapHttpException(RestClientResponseException ex, String modelName) {
         int statusCode = ex.getStatusCode().value();
         String body = ex.getResponseBodyAsString();
         String safeMessage = extractSafeErrorMessage(body);
 
         if (statusCode == 429) {
-            return new AiClientRateLimitException(safeMessage);
+            return AiProviderExceptionSupport.providerRateLimited(
+                    log,
+                    AiProvider.GOOGLE_GEMINI,
+                    modelName,
+                    statusCode,
+                    safeMessage
+            );
         }
 
-        if (statusCode == 401 || statusCode == 403) {
-            return new AiClientUnavailableException(safeMessage);
-        }
-
-        if (statusCode >= 500) {
-            return new AiClientUnavailableException(safeMessage);
+        if (statusCode == 401 || statusCode == 403 || statusCode >= 500) {
+            return AiProviderExceptionSupport.providerUnavailable(
+                    log,
+                    AiProvider.GOOGLE_GEMINI,
+                    modelName,
+                    statusCode,
+                    safeMessage
+            );
         }
 
         if (statusCode >= 400) {
-            return new AiGenerationException(safeMessage);
+            return AiProviderExceptionSupport.providerBadRequest(
+                    log,
+                    AiProvider.GOOGLE_GEMINI,
+                    modelName,
+                    statusCode,
+                    safeMessage
+            );
         }
 
-        return new AiGenerationException("Gemini request failed");
+        return AiProviderExceptionSupport.providerBadRequest(
+                log,
+                AiProvider.GOOGLE_GEMINI,
+                modelName,
+                statusCode,
+                "Gemini request failed"
+        );
     }
 
     private String extractSafeErrorMessage(String body) {

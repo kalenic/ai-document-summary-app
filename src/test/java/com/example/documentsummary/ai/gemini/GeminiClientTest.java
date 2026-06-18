@@ -7,6 +7,7 @@ import com.example.documentsummary.ai.client.model.AiTokenUsageSource;
 import com.example.documentsummary.ai.exception.AiClientRateLimitException;
 import com.example.documentsummary.ai.exception.AiClientUnavailableException;
 import com.example.documentsummary.ai.exception.AiGenerationException;
+import com.example.documentsummary.ai.exception.AiProviderFailureReason;
 import com.example.documentsummary.ai.model.AiProvider;
 import com.example.documentsummary.ai.model.AiSummaryMode;
 import com.example.documentsummary.ai.plan.AiProcessingPlan;
@@ -256,8 +257,13 @@ class GeminiClientTest {
                                 """));
 
         assertThatThrownBy(() -> client.summarize(summarizationRequest("gemini-3.5-flash")))
-                .isInstanceOf(AiClientRateLimitException.class)
-                .hasMessageContaining("Gemini request failed");
+                .isInstanceOfSatisfying(AiClientRateLimitException.class, ex -> {
+                    assertThat(ex).hasMessageContaining("Gemini request failed");
+                    assertThat(ex.reason()).isEqualTo(AiProviderFailureReason.PROVIDER_RATE_LIMITED);
+                    assertThat(ex.httpStatus()).isEqualTo(429);
+                    assertThat(ex.provider()).isEqualTo(AiProvider.GOOGLE_GEMINI);
+                    assertThat(ex.model()).isEqualTo("gemini-3.5-flash");
+                });
     }
 
     @Test
@@ -269,8 +275,12 @@ class GeminiClientTest {
                         .body("{\"error\":{\"message\":\"unauthorized\"}}"));
 
         assertThatThrownBy(() -> client.summarize(summarizationRequest("gemini-3.5-flash")))
-                .isInstanceOf(AiClientUnavailableException.class)
-                .hasMessageContaining("Gemini request failed");
+                .isInstanceOfSatisfying(AiClientUnavailableException.class, ex -> {
+                    assertThat(ex).hasMessageContaining("Gemini request failed");
+                    assertThat(ex.reason()).isEqualTo(AiProviderFailureReason.AUTHENTICATION_OR_PERMISSION_FAILED);
+                    assertThat(ex.httpStatus()).isEqualTo(401);
+                    assertThat(ex.reason()).isNotEqualTo(AiProviderFailureReason.CLIENT_NOT_CONFIGURED);
+                });
     }
 
     @Test
@@ -282,8 +292,36 @@ class GeminiClientTest {
                         .body("{\"error\":{\"message\":\"forbidden\"}}"));
 
         assertThatThrownBy(() -> client.summarize(summarizationRequest("gemini-3.5-flash")))
-                .isInstanceOf(AiClientUnavailableException.class)
-                .hasMessageContaining("Gemini request failed");
+                .isInstanceOfSatisfying(AiClientUnavailableException.class, ex -> {
+                    assertThat(ex.reason()).isEqualTo(AiProviderFailureReason.AUTHENTICATION_OR_PERMISSION_FAILED);
+                    assertThat(ex.httpStatus()).isEqualTo(403);
+                });
+    }
+
+    @Test
+    void maps503ToProviderUnavailableNotClientNotConfigured() {
+        server.expect(requestTo(GENERATE_CONTENT_URL))
+                .andExpect(method(HttpMethod.POST))
+                .andRespond(withStatus(HttpStatus.SERVICE_UNAVAILABLE)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .body("""
+                                {
+                                  "error": {
+                                    "code": 503,
+                                    "message": "This model is currently experiencing high demand.",
+                                    "status": "UNAVAILABLE"
+                                  }
+                                }
+                                """));
+
+        assertThatThrownBy(() -> client.summarize(summarizationRequest("gemini-3.5-flash")))
+                .isInstanceOfSatisfying(AiClientUnavailableException.class, ex -> {
+                    assertThat(ex.reason()).isEqualTo(AiProviderFailureReason.PROVIDER_UNAVAILABLE);
+                    assertThat(ex.httpStatus()).isEqualTo(503);
+                    assertThat(ex.provider()).isEqualTo(AiProvider.GOOGLE_GEMINI);
+                    assertThat(ex.model()).isEqualTo("gemini-3.5-flash");
+                    assertThat(ex.reason()).isNotEqualTo(AiProviderFailureReason.CLIENT_NOT_CONFIGURED);
+                });
     }
 
     @Test
@@ -295,8 +333,10 @@ class GeminiClientTest {
                         .body("{\"error\":{\"message\":\"server error\"}}"));
 
         assertThatThrownBy(() -> client.summarize(summarizationRequest("gemini-3.5-flash")))
-                .isInstanceOf(AiClientUnavailableException.class)
-                .hasMessageContaining("Gemini request failed");
+                .isInstanceOfSatisfying(AiClientUnavailableException.class, ex -> {
+                    assertThat(ex.reason()).isEqualTo(AiProviderFailureReason.PROVIDER_UNAVAILABLE);
+                    assertThat(ex.httpStatus()).isEqualTo(500);
+                });
     }
 
     @Test
@@ -308,8 +348,11 @@ class GeminiClientTest {
                         .body("{\"error\":{\"message\":\"bad request\"}}"));
 
         assertThatThrownBy(() -> client.summarize(summarizationRequest("gemini-3.5-flash")))
-                .isInstanceOf(AiGenerationException.class)
-                .hasMessageContaining("Gemini request failed");
+                .isInstanceOfSatisfying(AiGenerationException.class, ex -> {
+                    assertThat(ex).hasMessageContaining("Gemini request failed");
+                    assertThat(ex.reason()).isEqualTo(AiProviderFailureReason.PROVIDER_BAD_REQUEST);
+                    assertThat(ex.httpStatus()).isEqualTo(400);
+                });
     }
 
     @Test
@@ -325,8 +368,10 @@ class GeminiClientTest {
                         """, MediaType.APPLICATION_JSON));
 
         assertThatThrownBy(() -> client.summarize(summarizationRequest("gemini-3.5-flash")))
-                .isInstanceOf(AiGenerationException.class)
-                .hasMessage("Gemini blocked prompt: SAFETY");
+                .isInstanceOfSatisfying(AiGenerationException.class, ex -> {
+                    assertThat(ex).hasMessage("Gemini blocked prompt: SAFETY");
+                    assertThat(ex.reason()).isEqualTo(AiProviderFailureReason.PROVIDER_UNEXPECTED_RESPONSE);
+                });
     }
 
     @Test
@@ -334,8 +379,10 @@ class GeminiClientTest {
         stubSuccess("  ", 10, 5, 15);
 
         assertThatThrownBy(() -> client.summarize(summarizationRequest("gemini-3.5-flash")))
-                .isInstanceOf(AiGenerationException.class)
-                .hasMessage("Gemini returned blank summary");
+                .isInstanceOfSatisfying(AiGenerationException.class, ex -> {
+                    assertThat(ex).hasMessage("Gemini returned blank summary");
+                    assertThat(ex.reason()).isEqualTo(AiProviderFailureReason.PROVIDER_UNEXPECTED_RESPONSE);
+                });
     }
 
     @Test
